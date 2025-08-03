@@ -1,0 +1,49 @@
+from amulet.level import load_level
+import os
+import struct
+
+world_path = r"C:\Users\ericm\AppData\Local\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang\minecraftWorlds\Pickled_Pioneers_Seed"
+
+if not os.path.exists(world_path):
+    print(f"❌ World path not found: {world_path}")
+    exit(1)
+
+world = load_level(world_path)
+db = world.level_wrapper._db
+
+def parse_flexible_subchunk_key(key: bytes):
+    if key[0] != 0x2f:
+        return None
+
+    if len(key) == 11:
+        # Legacy format
+        x = struct.unpack("<i", key[1:5])[0]
+        z = struct.unpack("<i", key[5:9])[0]
+        dim = key[9]
+        subchunk = key[10]
+    elif len(key) >= 14:
+        # Likely newer format
+        x = struct.unpack("<i", key[1:5])[0]
+        z = struct.unpack("<i", key[5:9])[0]
+        dim = struct.unpack("<i", key[9:13])[0]
+        subchunk = key[13]
+    else:
+        return None
+
+    return (x, z, dim, subchunk)
+
+chunks = set()
+
+for key in db:
+    if key[0] == 0x2f:
+        result = parse_flexible_subchunk_key(key)
+        if result:
+            x, z, dim, subchunk = result
+            chunks.add((x, z, dim))
+
+print("=== Parsed Chunks from SubChunk Keys (Flexible Format) ===")
+for x, z, dim in sorted(chunks):
+    print(f"Chunk ({x}, {z}) in Dimension {dim}")
+
+print(f"\nTotal unique chunks from subchunks: {len(chunks)}")
+world.close()
