@@ -1,24 +1,48 @@
+import argparse
 import amulet
-import numpy as np
+import os
+import sys
+import time
 
-# Load your world
-level = amulet.load_level(r"C:\Users\ericm\AppData\Local\Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang\minecraftWorlds\Pickled_Pioneers_2") 
+# --- Step 1: Setup argparse ---
+parser = argparse.ArgumentParser(description="Analyze chunks in a Minecraft Bedrock world using Amulet.")
+parser.add_argument("world_path", help="Path to the Bedrock world folder")
+args = parser.parse_args()
+world_path = args.world_path
 
-# Get chunk coordinates for the overworld
-chunks = level.all_chunk_coords("minecraft:overworld")
-print(len(chunks))
-#for chunk_coords in chunks:
-#    chunk = level.get_chunk(*chunk_coords, "minecraft:overworld")
-    
-    # Example: Find the top non-air block in each column
-    #for x in range(16):
-    #    for z in range(16):
-    #        for y in range(chunk.bounds.max_y - 1, chunk.bounds.min_y - 1, -1): # Iterate from top to bottom
-    #            universal_block = chunk.block_palette[chunk.blocks[x, y, z]]
-    #            if not universal_block.blockstate.base_name == "minecraft:air":
-    #                # Perform analysis on the block, e.g., print its name
-    #                print(f"Chunk {chunk_coords}, Column ({x},{z}): Top block at y={y} is {universal_block.blockstate.base_name}")
-    #                break # Move to the next column
-    
-# Close the world after analysis
+# --- Step 2: Validate path ---
+if not os.path.exists(world_path):
+    print(f"❌ Error: The path '{world_path}' does not exist.")
+    sys.exit(1)
+
+# --- Step 3: Start timer ---
+start_time = time.time()
+
+# --- Step 4: Load the world ---
+level = amulet.load_level(world_path)
+
+# --- Step 5: Count chunks per dimension ---
+dimensions = {
+    "minecraft:overworld": "Overworld",
+    "minecraft:nether": "Nether",
+    "minecraft:the_end": "End"
+}
+
+total_chunks = 0
+print("=== Chunk Counts ===")
+for dim_id, name in dimensions.items():
+    try:
+        chunk_coords = list(level.all_chunk_coords(dim_id))
+        count = len(chunk_coords)
+        total_chunks += count
+        print(f"{name}: {count} chunks")
+    except Exception as e:
+        print(f"{name}: ⚠️ Could not read ({e})")
+
+# --- Step 6: Close and report time ---
 level.close()
+end_time = time.time()
+elapsed = end_time - start_time
+
+print(f"\n✅ Done. Total chunks across all dimensions: {total_chunks}")
+print(f"⏱️ Time elapsed: {elapsed:.2f} seconds")
