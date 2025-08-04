@@ -12,6 +12,26 @@ DIMENSIONS = {
     "minecraft:the_end": "End"
 }
 
+NATURAL_BLOCKS = {
+    "universal_minecraft:stone",
+    "universal_minecraft:deepslate",
+    "universal_minecraft:granite",
+    "universal_minecraft:diorite",
+    "universal_minecraft:andesite",
+    "universal_minecraft:gravel",
+    "universal_minecraft:iron_ore",
+    "universal_minecraft:copper_ore",
+    "universal_minecraft:deepslate_lapis_ore",
+    "universal_minecraft:deepslate_iron_ore",
+    "universal_minecraft:lapis_ore",
+    "universal_minecraft:air",
+    "universal_minecraft:cave_air",
+    "universal_minecraft:water",
+    "universal_minecraft:lava",
+    "universal_minecraft:flowing_water",
+    "universal_minecraft:flowing_lava",
+}
+
 
 # --- Argument Parsing ---
 def parse_arguments():
@@ -23,6 +43,7 @@ def parse_arguments():
     parser.add_argument("--details", type=str, help="Show block details for a specific chunk (format: x,z)")
     parser.add_argument("--show-all-chunks", action="store_true", help="Print all chunk coordinates found")
     parser.add_argument("--limit", type=int, default=None, help="Limit how many chunk coordinates to print per dimension")
+    parser.add_argument("--find-prunable-chunks", type=str, help="Write prunable chunks (likely unmodified) to a text file")
     return parser.parse_args()
 
 
@@ -81,26 +102,98 @@ def show_chunk_coords(dim_chunks, selected_dimensions, limit=None):
             print(f"({x}, {z})")
 
 
-# --- Show Block Details ---
 def show_chunk_details(level, selected_dimensions, chunk_x, chunk_z):
     print(f"\n🔍 Inspecting chunk at ({chunk_x}, {chunk_z})")
     for dim_id in selected_dimensions:
         name = DIMENSIONS.get(dim_id, dim_id)
         try:
             chunk = level.get_chunk(chunk_x, chunk_z, dim_id)
+            blocks = chunk.blocks
+            palette = chunk.block_palette
             block_counter = Counter()
-            for x in range(16):
-                for z in range(16):
-                    for y in range(chunk.bounds.min_y, chunk.bounds.max_y):
-                        block = chunk.blocks[x, y, z]
+
+            height = blocks.shape[0]  # Y dimension
+
+            for y in range(height):
+                for x in range(16):
+                    for z in range(16):
+                        block_index = blocks[x, y, z]
+                        block = palette[block_index]
                         full_name = f"{block.namespace}:{block.base_name}"
                         block_counter[full_name] += 1
+
             print(f"\n📦 Block breakdown for {name} at chunk ({chunk_x}, {chunk_z}):")
             for block_name, count in block_counter.most_common():
                 print(f"{block_name}: {count}")
+
         except Exception as e:
             print(f"{name}: ⚠️ Could not get chunk ({e})")
 
+def find_prunable_chunks(level, selected_dimensions, base_output_name, limit=None):
+    pruneable_chunks = []
+    not_pruneable_chunks = []
+
+    print(f"\n🧹 Scanning for prunable chunks... (limit = {limit if limit else 'no limit'})")
+
+    for dim_id in selected_dimensions:
+        name = DIMENSIONS.get(dim_id, dim_id)
+        try:
+            chunk_coords = list(level.all_chunk_coords(dim_id))
+        except Exception as e:
+            print(f"{name}: ⚠️ Could not list chunks ({e})")
+            continue
+
+        for cx, cz in chunk_coords:
+            try:
+                chunk = level.get_chunk(cx, cz, dim_id)
+                blocks = chunk.blocks
+                palette = chunk.block_palette
+                height = blocks.shape[0]
+                block_counter = Counter()
+
+                for y in range(height):
+                    for x in range(16):
+                        for z in range(16):
+                            block_index = blocks[x, y, z]
+                            block = palette[block_index]
+                            full_name = f"{block.namespace}:{block.base_name}"
+                            block_counter[full_name] += 1
+
+                non_natural_blocks = {
+                    block: count
+                    for block, count in block_counter.items()
+                    if block not in NATURAL_BLOCKS
+                }
+
+                if not non_natural_blocks:
+                    pruneable_chunks.append((dim_id, cx, cz))
+                    if limit is not None and len(pruneable_chunks) >= limit:
+                        print(f"🔒 Limit reached: {limit} prunable chunks found.")
+                        break
+                else:
+                    not_pruneable_chunks.append((dim_id, cx, cz, non_natural_blocks))
+            except Exception as e:
+                print(f"{name} ({cx}, {cz}): ⚠️ Could not analyze ({e})")
+
+        if limit is not None and len(pruneable_chunks) >= limit:
+            break
+
+    # Write output files
+    base = os.path.splitext(base_output_name)[0]
+    prune_file = f"{base}_prunable.txt"
+    not_file = f"{base}_not_prunable.txt"
+
+    with open(prune_file, "w") as f:
+        for dim_id, cx, cz in pruneable_chunks:
+            f.write(f"{dim_id},{cx},{cz}\n")
+
+    with open(not_file, "w") as f:
+        for dim_id, cx, cz, reasons in not_pruneable_chunks:
+            reason_str = "; ".join(f"{block}:{count}" for block, count in reasons.items())
+            f.write(f"{dim_id},{cx},{cz} -> {reason_str}\n")
+
+    print(f"\n✅ {len(pruneable_chunks)} prunable chunks saved to: {prune_file}")
+    print(f"📄 {len(not_pruneable_chunks)} non-prunable chunks saved to: {not_file}")
 
 # --- Main ---
 def main():
@@ -123,6 +216,9 @@ def main():
             print("❌ Invalid format for --details. Use format: x,z (e.g. --details 5,-7)")
             sys.exit(1)
         show_chunk_details(level, selected_dimensions, chunk_x, chunk_z)
+
+    if args.find_prunable_chunks:
+        find_prunable_chunks(level, selected_dimensions, args.find_prunable_chunks, args.limit)
 
     level.close()
     elapsed = time.time() - start_time
