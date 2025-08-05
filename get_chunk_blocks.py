@@ -104,6 +104,7 @@ def main():
             palette = chunk.block_palette
             height = blocks.shape[0]
 
+            # Scan block palette
             for y in range(height):
                 for x in range(16):
                     for z in range(16):
@@ -117,6 +118,29 @@ def main():
                         world_x = cx * 16 + x
                         world_z = cz * 16 + z
                         result[full_name].append([world_x, y, world_z])
+
+            # Scan block entities (e.g. placed chests)
+            for (bx, by, bz), block_entity in chunk.block_entities.items():
+                block_type = block_entity.base_name
+                ns = block_entity.namespace
+                full_name = f"{ns}:{block_type}"
+
+                if not args.all and full_name in NATURAL_BLOCKS:
+                    continue
+
+                # FIX: Calculate world coordinates properly
+                if 0 <= bx < 16 and 0 <= bz < 16:
+                    world_x = cx * 16 + bx
+                    world_z = cz * 16 + bz
+                else:
+                    # Already in world coordinates (rare, but possible in Amulet)
+                    world_x = bx
+                    world_z = bz
+
+                # Optional debug print:
+                # print(f"🧪 {full_name} at chunk ({cx},{cz}) local ({bx},{by},{bz}) → world ({world_x},{by},{world_z})")
+
+                result[full_name].append([world_x, by, world_z])
 
             if i % 25 == 0 or i == total:
                 print(f"⏳ Processed {i}/{total} chunks")
