@@ -12,40 +12,51 @@ DIMENSIONS = {
     "minecraft:the_end": "End"
 }
 
+# --- NATURAL BLOCK WHITELIST ---
 NATURAL_BLOCKS = {
-    "universal_minecraft:stone",
-    "universal_minecraft:deepslate",
-    "universal_minecraft:granite",
-    "universal_minecraft:diorite",
-    "universal_minecraft:andesite",
-    "universal_minecraft:gravel",
-    "universal_minecraft:iron_ore",
-    "universal_minecraft:copper_ore",
-    "universal_minecraft:deepslate_lapis_ore",
-    "universal_minecraft:deepslate_iron_ore",
-    "universal_minecraft:lapis_ore",
-    "universal_minecraft:air",
-    "universal_minecraft:cave_air",
-    "universal_minecraft:water",
-    "universal_minecraft:lava",
-    "universal_minecraft:flowing_water",
-    "universal_minecraft:flowing_lava",
-}
+    # Core terrain
+    "universal_minecraft:stone", "universal_minecraft:deepslate",
+    "universal_minecraft:granite", "universal_minecraft:andesite", "universal_minecraft:diorite",
+    "universal_minecraft:gravel", "universal_minecraft:dirt", "universal_minecraft:air",
+    "universal_minecraft:cave_air", "universal_minecraft:water", "universal_minecraft:lava",
 
+    # Lush cave
+    "universal_minecraft:moss_block", "universal_minecraft:clay", "universal_minecraft:vine",
+    "universal_minecraft:cave_vines", "universal_minecraft:cave_vines_plant", "universal_minecraft:azalea",
+    "universal_minecraft:flowering_azalea", "universal_minecraft:plant", "universal_minecraft:double_plant",
+    "universal_minecraft:small_dripleaf", "universal_minecraft:big_dripleaf", "universal_minecraft:moss_carpet",
+
+    # Dripstone
+    "universal_minecraft:dripstone_block", "universal_minecraft:pointed_dripstone", "universal_minecraft:glow_lichen",
+
+    # Underwater
+    "universal_minecraft:bubble_column", "universal_minecraft:magma_block", "universal_minecraft:smooth_basalt",
+    "universal_minecraft:tuff", "universal_minecraft:infested_block", "universal_minecraft:infested_deepslate",
+
+    # Ores
+    "universal_minecraft:coal_ore", "universal_minecraft:deepslate_coal_ore",
+    "universal_minecraft:iron_ore", "universal_minecraft:deepslate_iron_ore",
+    "universal_minecraft:copper_ore", "universal_minecraft:deepslate_copper_ore",
+    "universal_minecraft:gold_ore", "universal_minecraft:deepslate_gold_ore",
+    "universal_minecraft:redstone_ore", "universal_minecraft:deepslate_redstone_ore",
+    "universal_minecraft:lapis_ore", "universal_minecraft:deepslate_lapis_ore",
+    "universal_minecraft:diamond_ore", "universal_minecraft:deepslate_diamond_ore",
+    "universal_minecraft:emerald_ore"
+}
 
 # --- Argument Parsing ---
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Analyze chunks in a Minecraft Bedrock world using Amulet.")
     parser.add_argument("world_path", help="Path to the Bedrock world folder")
-    parser.add_argument("--only-overworld", action="store_true", help="Only analyze the Overworld")
-    parser.add_argument("--only-nether", action="store_true", help="Only analyze the Nether")
-    parser.add_argument("--only-end", action="store_true", help="Only analyze the End")
-    parser.add_argument("--details", type=str, help="Show block details for a specific chunk (format: x,z)")
-    parser.add_argument("--show-all-chunks", action="store_true", help="Print all chunk coordinates found")
-    parser.add_argument("--limit", type=int, default=None, help="Limit how many chunk coordinates to print per dimension")
-    parser.add_argument("--find-prunable-chunks", type=str, help="Write prunable chunks (likely unmodified) to a text file")
+    parser.add_argument("--only-overworld", action="store_true")
+    parser.add_argument("--only-nether", action="store_true")
+    parser.add_argument("--only-end", action="store_true")
+    parser.add_argument("--details", type=str)
+    parser.add_argument("--show-all-chunks", action="store_true")
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--find-prunable-chunks", type=str)
+    parser.add_argument("--search", nargs="+", help="Search for specific items recursively in containers")
     return parser.parse_args()
-
 
 # --- Dimension Filtering ---
 def get_selected_dimensions(args):
@@ -56,10 +67,7 @@ def get_selected_dimensions(args):
         selected.append("minecraft:the_nether")
     if args.only_end:
         selected.append("minecraft:the_end")
-    if not selected:
-        selected = list(DIMENSIONS.keys())
-    return selected
-
+    return selected if selected else list(DIMENSIONS.keys())
 
 # --- Load World ---
 def load_world(world_path):
@@ -68,72 +76,50 @@ def load_world(world_path):
         sys.exit(1)
     return amulet.load_level(world_path)
 
+# --- Flush Helpers ---
+def flush_to_file(filename, chunk_data, is_not_pruneable=False):
+    with open(filename, "a") as f:
+        for entry in chunk_data:
+            if is_not_pruneable:
+                dim_id, cx, cz, reasons = entry
+                reason_str = "; ".join(f"{block}:{count}" for block, count in sorted(reasons.items(), key=lambda x: -x[1]))
+                f.write(f"{dim_id},{cx},{cz} -> {reason_str}\n")
+            else:
+                dim_id, cx, cz = entry
+                f.write(f"{dim_id},{cx},{cz}\n")
 
-# --- Chunk Counting ---
-def count_chunks(level, selected_dimensions):
-    print("=== Chunk Counts ===")
-    total = 0
-    dim_chunks = {}
+# --- Recursive Item Search ---
+def search_in_inventory(tag, target_items, path="root"):
+    if not hasattr(tag, "get") or "Items" not in tag:
+        return None
+    for item in tag["Items"]:
+        if not hasattr(item, "get"):
+            continue
+        item_id = item.get("Name", "")
+        if item_id in target_items:
+            return f"{item_id} in {path}"
+        if "tag" in item and "BlockEntityTag" in item["tag"]:
+            nested_tag = item["tag"]["BlockEntityTag"]
+            nested_path = f"{path}/{item_id}"
+            result = search_in_inventory(nested_tag, target_items, nested_path)
+            if result:
+                return result
+    return None
 
-    for dim_id in selected_dimensions:
-        name = DIMENSIONS.get(dim_id, dim_id)
-        try:
-            chunks = list(level.all_chunk_coords(dim_id))
-            count = len(chunks)
-            total += count
-            dim_chunks[dim_id] = chunks
-            print(f"{name}: {count} chunks")
-        except Exception as e:
-            print(f"{name}: ⚠️ Could not read ({e})")
-
-    return total, dim_chunks
-
-
-# --- Show Chunk Coordinates ---
-def show_chunk_coords(dim_chunks, selected_dimensions, limit=None):
-    for dim_id in selected_dimensions:
-        name = DIMENSIONS.get(dim_id, dim_id)
-        coords = dim_chunks.get(dim_id, [])
-        print(f"\n🧭 Chunks in {name}:")
-        for i, (x, z) in enumerate(coords):
-            if limit is not None and i >= limit:
-                print(f"... (limited to {limit})")
-                break
-            print(f"({x}, {z})")
-
-
-def show_chunk_details(level, selected_dimensions, chunk_x, chunk_z):
-    print(f"\n🔍 Inspecting chunk at ({chunk_x}, {chunk_z})")
-    for dim_id in selected_dimensions:
-        name = DIMENSIONS.get(dim_id, dim_id)
-        try:
-            chunk = level.get_chunk(chunk_x, chunk_z, dim_id)
-            blocks = chunk.blocks
-            palette = chunk.block_palette
-            block_counter = Counter()
-
-            height = blocks.shape[0]  # Y dimension
-
-            for y in range(height):
-                for x in range(16):
-                    for z in range(16):
-                        block_index = blocks[x, y, z]
-                        block = palette[block_index]
-                        full_name = f"{block.namespace}:{block.base_name}"
-                        block_counter[full_name] += 1
-
-            print(f"\n📦 Block breakdown for {name} at chunk ({chunk_x}, {chunk_z}):")
-            for block_name, count in block_counter.most_common():
-                print(f"{block_name}: {count}")
-
-        except Exception as e:
-            print(f"{name}: ⚠️ Could not get chunk ({e})")
-
-def find_prunable_chunks(level, selected_dimensions, base_output_name, limit=None):
+# --- Prunable Chunk Scanner (with search) ---
+def find_prunable_chunks(level, selected_dimensions, base_output_name, limit=None, target_items=None):
+    flush_interval = 100
     pruneable_chunks = []
     not_pruneable_chunks = []
+    scanned = 0
 
-    print(f"\n🧹 Scanning for prunable chunks... (limit = {limit if limit else 'no limit'})")
+    base = os.path.splitext(base_output_name)[0]
+    prune_file = f"{base}_prunable.txt"
+    not_file = f"{base}_not_prunable.txt"
+    open(prune_file, "w").close()
+    open(not_file, "w").close()
+
+    print(f"\n🧹 Scanning for prunable chunks... (max chunks to scan = {limit if limit else 'no limit'})")
 
     for dim_id in selected_dimensions:
         name = DIMENSIONS.get(dim_id, dim_id)
@@ -144,6 +130,11 @@ def find_prunable_chunks(level, selected_dimensions, base_output_name, limit=Non
             continue
 
         for cx, cz in chunk_coords:
+            if limit is not None and scanned >= limit:
+                print(f"🔒 Scan limit reached: {limit} total chunks processed.")
+                break
+
+            scanned += 1
             try:
                 chunk = level.get_chunk(cx, cz, dim_id)
                 blocks = chunk.blocks
@@ -160,40 +151,43 @@ def find_prunable_chunks(level, selected_dimensions, base_output_name, limit=Non
                             block_counter[full_name] += 1
 
                 non_natural_blocks = {
-                    block: count
-                    for block, count in block_counter.items()
+                    block: count for block, count in block_counter.items()
                     if block not in NATURAL_BLOCKS
                 }
 
-                if not non_natural_blocks:
+                item_found = None
+                if target_items:
+                    for (x, y, z), entity in chunk.block_entities.items():
+                        result = search_in_inventory(entity, target_items)
+                        if result:
+                            print(f"📦 Found {result} in {name} at chunk ({cx},{cz}) block ({x},{y},{z})")
+                            item_found = result
+
+                if not non_natural_blocks and not item_found:
                     pruneable_chunks.append((dim_id, cx, cz))
-                    if limit is not None and len(pruneable_chunks) >= limit:
-                        print(f"🔒 Limit reached: {limit} prunable chunks found.")
-                        break
                 else:
                     not_pruneable_chunks.append((dim_id, cx, cz, non_natural_blocks))
+
+                if scanned % 50 == 0:
+                    print(f"🔄 Scanned: {scanned} | 🟢 Prunable: {len(pruneable_chunks)} | ❌ Not prunable: {len(not_pruneable_chunks)}")
+
+                if scanned % flush_interval == 0:
+                    flush_to_file(prune_file, pruneable_chunks)
+                    flush_to_file(not_file, not_pruneable_chunks, is_not_pruneable=True)
+                    pruneable_chunks.clear()
+                    not_pruneable_chunks.clear()
+
             except Exception as e:
                 print(f"{name} ({cx}, {cz}): ⚠️ Could not analyze ({e})")
 
-        if limit is not None and len(pruneable_chunks) >= limit:
+        if limit is not None and scanned >= limit:
             break
 
-    # Write output files
-    base = os.path.splitext(base_output_name)[0]
-    prune_file = f"{base}_prunable.txt"
-    not_file = f"{base}_not_prunable.txt"
-
-    with open(prune_file, "w") as f:
-        for dim_id, cx, cz in pruneable_chunks:
-            f.write(f"{dim_id},{cx},{cz}\n")
-
-    with open(not_file, "w") as f:
-        for dim_id, cx, cz, reasons in not_pruneable_chunks:
-            reason_str = "; ".join(f"{block}:{count}" for block, count in reasons.items())
-            f.write(f"{dim_id},{cx},{cz} -> {reason_str}\n")
-
-    print(f"\n✅ {len(pruneable_chunks)} prunable chunks saved to: {prune_file}")
-    print(f"📄 {len(not_pruneable_chunks)} non-prunable chunks saved to: {not_file}")
+    flush_to_file(prune_file, pruneable_chunks)
+    flush_to_file(not_file, not_pruneable_chunks, is_not_pruneable=True)
+    print(f"\n✅ Finished scan of {scanned} chunks.")
+    print(f"🟢 Appended prunable chunks to: {prune_file}")
+    print(f"❌ Appended non-prunable chunks to: {not_file}")
 
 # --- Main ---
 def main():
@@ -202,29 +196,15 @@ def main():
 
     level = load_world(args.world_path)
     print("Available dimensions:", level.dimensions)
-
     selected_dimensions = get_selected_dimensions(args)
-    total_chunks, dim_chunks = count_chunks(level, selected_dimensions)
-
-    if args.show_all_chunks:
-        show_chunk_coords(dim_chunks, selected_dimensions, args.limit)
-
-    if args.details:
-        try:
-            chunk_x, chunk_z = map(int, args.details.split(","))
-        except ValueError:
-            print("❌ Invalid format for --details. Use format: x,z (e.g. --details 5,-7)")
-            sys.exit(1)
-        show_chunk_details(level, selected_dimensions, chunk_x, chunk_z)
 
     if args.find_prunable_chunks:
-        find_prunable_chunks(level, selected_dimensions, args.find_prunable_chunks, args.limit)
+        find_prunable_chunks(level, selected_dimensions, args.find_prunable_chunks, limit=args.limit, target_items=set(args.search) if args.search else None)
 
     level.close()
     elapsed = time.time() - start_time
     print(f"\n✅ Done.")
     print(f"⏱️ Time elapsed: {elapsed:.2f} seconds")
-
 
 if __name__ == "__main__":
     main()
