@@ -3,6 +3,7 @@ import amulet
 import os
 import sys
 import time
+import shutil
 from collections import Counter
 
 DIMENSIONS = {
@@ -12,17 +13,38 @@ DIMENSIONS = {
 }
 
 OVERWORLD_NATURAL_BLOCKS = {
+    # --- Stone types ---
     "universal_minecraft:stone", "universal_minecraft:deepslate",
     "universal_minecraft:granite", "universal_minecraft:andesite", "universal_minecraft:diorite",
-    "universal_minecraft:gravel", "universal_minecraft:dirt", "universal_minecraft:air",
-    "universal_minecraft:cave_air", "universal_minecraft:water", "universal_minecraft:lava",
-    "universal_minecraft:moss_block", "universal_minecraft:clay", "universal_minecraft:vine",
-    "universal_minecraft:cave_vines", "universal_minecraft:cave_vines_plant", "universal_minecraft:azalea",
-    "universal_minecraft:flowering_azalea", "universal_minecraft:plant", "universal_minecraft:double_plant",
-    "universal_minecraft:small_dripleaf", "universal_minecraft:big_dripleaf", "universal_minecraft:moss_carpet",
-    "universal_minecraft:dripstone_block", "universal_minecraft:pointed_dripstone", "universal_minecraft:glow_lichen",
-    "universal_minecraft:bubble_column", "universal_minecraft:magma_block", "universal_minecraft:smooth_basalt",
-    "universal_minecraft:tuff", "universal_minecraft:infested_block", "universal_minecraft:infested_deepslate",
+    "universal_minecraft:tuff", "universal_minecraft:smooth_basalt", "universal_minecraft:calcite",
+    "universal_minecraft:raw_copper_block", "universal_minecraft:bedrock",
+
+
+    # --- Dirt and gravel ---
+    "universal_minecraft:gravel", "universal_minecraft:dirt", "universal_minecraft:clay",
+    "universal_minecraft:grass_block",
+
+    # --- Air and fluids ---
+    "universal_minecraft:air", "universal_minecraft:cave_air",
+    "universal_minecraft:water", "universal_minecraft:lava",
+    "universal_minecraft:bubble_column",
+
+    # --- Lush cave vegetation ---
+    "universal_minecraft:moss_block", "universal_minecraft:moss_carpet",
+    "universal_minecraft:vine", "universal_minecraft:cave_vines", "universal_minecraft:cave_vines_plant",
+    "universal_minecraft:azalea", "universal_minecraft:flowering_azalea",
+    "universal_minecraft:small_dripleaf", "universal_minecraft:big_dripleaf",
+    "universal_minecraft:spore_blossom",
+
+    # --- Glow and dripstone features ---
+    "universal_minecraft:glow_lichen",
+    "universal_minecraft:dripstone_block", "universal_minecraft:pointed_dripstone",
+
+    # --- Magma and infested blocks ---
+    "universal_minecraft:magma_block",
+    "universal_minecraft:infested_block", "universal_minecraft:infested_deepslate",
+
+    # --- Ores ---
     "universal_minecraft:coal_ore", "universal_minecraft:deepslate_coal_ore",
     "universal_minecraft:iron_ore", "universal_minecraft:deepslate_iron_ore",
     "universal_minecraft:copper_ore", "universal_minecraft:deepslate_copper_ore",
@@ -30,8 +52,16 @@ OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:redstone_ore", "universal_minecraft:deepslate_redstone_ore",
     "universal_minecraft:lapis_ore", "universal_minecraft:deepslate_lapis_ore",
     "universal_minecraft:diamond_ore", "universal_minecraft:deepslate_diamond_ore",
-    "universal_minecraft:emerald_ore"
+    "universal_minecraft:emerald_ore",
+
+    # --- Geode features ---
+    "universal_minecraft:amethyst_block", "universal_minecraft:budding_amethyst",
+    "universal_minecraft:medium_amethyst_bud",
+
+    # --- Fallback/general vegetation ---
+    "universal_minecraft:plant", "universal_minecraft:double_plant",
 }
+
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Analyze chunk coordinates and pruneability.")
@@ -74,7 +104,14 @@ def main():
 
     debug_mode = "pruneable" if args.debug_first_pruneable else "nonpruneable" if args.debug_first_nonpruneable else None
 
-    level = amulet.load_level(args.world_path)
+    world_copy_path = args.world_path.rstrip("/\\") + "_pruned"
+    if os.path.exists(world_copy_path):
+        print(f"🗑️ Deleting old pruned copy at {world_copy_path}")
+        shutil.rmtree(world_copy_path)
+    print(f"📁 Copying world to {world_copy_path}...")
+    shutil.copytree(args.world_path, world_copy_path)
+
+    level = amulet.load_level(world_copy_path)
     if dim_id not in level.dimensions:
         print(f"❌ Dimension {DIMENSIONS[dim_id]} not found in world.")
         return
@@ -91,71 +128,48 @@ def main():
         scanned += 1
         try:
             chunk = level.get_chunk(x, z, dim_id)
-            blocks = chunk.blocks
             palette = chunk.block_palette
-            height = blocks.shape[0]
 
-            block_counts = Counter()
-            is_prunable = True
-            first_block_coords = (0, 0, 0)
-            reason = None
+            found_natural = []
+            found_non_natural = []
+            for block in palette:
+                full_id = f"{block.namespace}:{block.base_name}"
+                if full_id in OVERWORLD_NATURAL_BLOCKS:
+                    found_natural.append(full_id)
+                else:
+                    found_non_natural.append(full_id)
 
-            for y in range(height):
-                for lx in range(16):
-                    for lz in range(16):
-                        idx = blocks[lx, y, lz]
-                        block = palette[idx]
-                        full_name = f"{block.namespace}:{block.base_name}"
-                        block_counts[full_name] += 1
-                        if full_name not in OVERWORLD_NATURAL_BLOCKS:
-                            is_prunable = False
-                            reason = full_name
-                            first_block_coords = (lx, y, lz)
-                            break
-                    if not is_prunable:
-                        break
-                if not is_prunable:
-                    break
-
-            wx = x * 16 + first_block_coords[0]
-            wz = z * 16 + first_block_coords[2]
-
-            if is_prunable:
+            if not found_non_natural:
                 prunable_chunks.append((dim_id, x, z))
+                print(f"🟢 Prunable chunk at ({x}, {z})")
                 if debug_mode == "pruneable":
-                    print(f"\n🟢 First pruneable chunk at chunk ({x}, {z}), world coordinates ({wx}, {wz})")
-                    for block, count in block_counts.most_common():
-                        tag = "✅" if block in OVERWORLD_NATURAL_BLOCKS else "❌"
-                        print(f"  {tag} {block}: {count}")
+                    print_debug_blocks(found_natural, found_non_natural)
                     break
             else:
-                not_prunable_chunks.append((dim_id, x, z, reason))
+                not_prunable_chunks.append((dim_id, x, z))
+                print(f"❌ Non-prunable chunk at ({x}, {z})")
                 if debug_mode == "nonpruneable":
-                    print(f"\n❌ First non-pruneable chunk at chunk ({x}, {z}) due to: {reason}, world coordinates ({wx}, {wz})")
-                    for block, count in block_counts.most_common():
-                        tag = "✅" if block in OVERWORLD_NATURAL_BLOCKS else "❌"
-                        print(f"  {tag} {block}: {count}")
+                    print_debug_blocks(found_natural, found_non_natural)
                     break
 
         except Exception as e:
             print(f"⚠️ Skipping chunk ({x}, {z}): {e}")
 
-    print(f"\n🔍 Done. Scanned {scanned} chunks.")
-    print(f"🟢 Prunable: {len(prunable_chunks)}")
-    print(f"❌ Not prunable: {len(not_prunable_chunks)}")
-
-    if prunable_chunks:
-        print("\n🔹 Example prunable chunks:")
-        for chunk in prunable_chunks[:5]:
-            print("  ", chunk)
-
-    if not_prunable_chunks:
-        print("\n🔸 Example non-prunable chunks:")
-        for chunk in not_prunable_chunks[:5]:
-            print("  ", chunk)
-
     elapsed = time.time() - start_time
     print(f"\n✅ Elapsed time: {elapsed:.2f} seconds")
+
+def print_debug_blocks(natural, non_natural):
+    print(f"\n🔍 Found natural blocks:")
+    for block in sorted(set(natural)):
+        print(f"   ✅ {block}")
+    print(f"\n🔍 Found non-natural blocks:")
+    for block in sorted(set(non_natural)):
+        print(f"   ❌ {block}")
+
+def print_palette(palette):
+    print(f"\n🔍 Chunk palette contains:")
+    for i, block in enumerate(palette):
+        print(f"  [{i}] {block.namespace}:{block.base_name} - properties: {block.properties}")
 
 if __name__ == "__main__":
     main()
