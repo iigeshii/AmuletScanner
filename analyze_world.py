@@ -5,7 +5,12 @@ import sys
 import time
 from collections import Counter
 
-# --- Natural block definitions ---
+DIMENSIONS = {
+    "minecraft:overworld": "Overworld",
+    "minecraft:the_nether": "Nether",
+    "minecraft:the_end": "End"
+}
+
 OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:stone", "universal_minecraft:deepslate",
     "universal_minecraft:granite", "universal_minecraft:andesite", "universal_minecraft:diorite",
@@ -28,174 +33,129 @@ OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:emerald_ore"
 }
 
-DIMENSIONS = {
-    "overworld": "minecraft:overworld",
-    "nether": "minecraft:the_nether",
-    "end": "minecraft:the_end"
-}
-
-# --- Argument parsing ---
 def parse_arguments():
-    parser = argparse.ArgumentParser(description="Analyze Minecraft Bedrock chunks for pruning.")
+    parser = argparse.ArgumentParser(description="Analyze chunk coordinates and pruneability.")
     parser.add_argument("world_path", help="Path to the Bedrock world folder")
-    parser.add_argument("--limit", type=int, default=20000, help="Max chunks to process (default: 20000)")
-
-    dim_group = parser.add_mutually_exclusive_group()
-    dim_group.add_argument("--overworld", action="store_true", help="Process Overworld (default)")
-    dim_group.add_argument("--nether", action="store_true", help="Process Nether")
-    dim_group.add_argument("--end", action="store_true", help="Process End")
-
-    center_group = parser.add_mutually_exclusive_group()
-    center_group.add_argument("--center-chunk", nargs=2, type=int, metavar=("CHUNK_X", "CHUNK_Z"))
-    center_group.add_argument("--center-coords", nargs=2, type=int, metavar=("BLOCK_X", "BLOCK_Z"))
-
-    parser.add_argument("--closest", action="store_true", help="Sort chunks by closest to center (default: farthest)")
-
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--center-chunk", nargs=2, type=int, metavar=("X", "Z"), help="Chunk coordinates to center sorting")
+    group.add_argument("--center-coords", nargs=2, type=int, metavar=("X", "Z"), help="World block coordinates to center sorting")
+    parser.add_argument("--farthest", action="store_true", help="Sort chunks from farthest to closest")
+    parser.add_argument("--closest", action="store_true", help="Sort chunks from closest to farthest")
+    parser.add_argument("--overworld", action="store_true", help="Only process Overworld dimension (default)")
+    parser.add_argument("--nether", action="store_true", help="Only process Nether dimension")
+    parser.add_argument("--end", action="store_true", help="Only process End dimension")
+    parser.add_argument("--limit", type=int, default=20000, help="Maximum number of chunks to process")
     parser.add_argument("--debug-first-pruneable", action="store_true",
                         help="Stop and show block info for first pruneable chunk")
     parser.add_argument("--debug-first-nonpruneable", action="store_true",
                         help="Stop and show block info for first non-pruneable chunk")
-
     return parser.parse_args()
 
-# --- Load world ---
-def load_world(path):
-    if not os.path.isdir(path):
-        print(f"❌ Error: '{path}' does not exist or is not a directory.")
-        sys.exit(1)
-    return amulet.load_level(path)
+def get_center(args):
+    if args.center_chunk:
+        return tuple(args.center_chunk)
+    elif args.center_coords:
+        return (args.center_coords[0] // 16, args.center_coords[1] // 16)
+    else:
+        return (0, 0)
 
-# --- Get chunk coordinates ---
-def get_chunk_coords(level, dim_id):
-    if dim_id not in level.dimensions:
-        print(f"⚠️ Dimension {dim_id} not found in world.")
-        return []
-    return list(level.all_chunk_coords(dim_id))
-
-# --- Distance from center ---
-def compute_distance_sq(chunk, center):
-    dx = chunk[0] - center[0]
-    dz = chunk[1] - center[1]
-    return dx * dx + dz * dz
-
-# --- Scan a chunk ---
-def scan_chunk_for_pruning(cx, cz, dim_id, level, NATURAL_BLOCKS, debug_mode=None):
-    try:
-        chunk = level.get_chunk(cx, cz, dim_id)
-        blocks = chunk.blocks
-        palette = chunk.block_palette
-        height = blocks.shape[0]
-        block_counts = Counter()
-
-        for y in range(height):
-            for x in range(16):
-                for z in range(16):
-                    block_index = blocks[x, y, z]
-                    block = palette[block_index]
-
-                    if not block or not block.namespace or not block.base_name:
-                        block_counts["<untranslatable_block>"] += 1
-                        return False, cx, cz, "<untranslatable_block>", block_counts
-
-                    full_name = f"{block.namespace}:{block.base_name}"
-                    block_counts[full_name] += 1
-
-                    if debug_mode != "pruneable" and full_name not in NATURAL_BLOCKS:
-                        return False, cx, cz, full_name, block_counts
-
-        all_natural = all(block in NATURAL_BLOCKS for block in block_counts)
-
-        if debug_mode == "pruneable" and all_natural:
-            return True, cx, cz, None, block_counts
-
-        return all_natural, cx, cz, None if all_natural else "<non-natural>", block_counts
-
-    except Exception as e:
-        print(f"⚠️ Skipping chunk ({cx}, {cz}): {e}")
-        return False, cx, cz, "<error>", Counter()
-
-# --- Main ---
 def main():
     args = parse_arguments()
+    center = get_center(args)
+    sort_reverse = args.farthest or not args.closest
     start_time = time.time()
 
     if args.nether:
-        dim_key = "nether"
+        dim_id = "minecraft:the_nether"
     elif args.end:
-        dim_key = "end"
+        dim_id = "minecraft:the_end"
     else:
-        dim_key = "overworld"
-    dim_id = DIMENSIONS[dim_key]
+        dim_id = "minecraft:overworld"
 
-    if args.center_chunk:
-        center = tuple(args.center_chunk)
-    elif args.center_coords:
-        center = (args.center_coords[0] // 16, args.center_coords[1] // 16)
-    else:
-        center = (0, 0)
+    debug_mode = "pruneable" if args.debug_first_pruneable else "nonpruneable" if args.debug_first_nonpruneable else None
 
-    debug_mode = None
-    if args.debug_first_pruneable:
-        debug_mode = "pruneable"
-    elif args.debug_first_nonpruneable:
-        debug_mode = "nonpruneable"
+    level = amulet.load_level(args.world_path)
+    if dim_id not in level.dimensions:
+        print(f"❌ Dimension {DIMENSIONS[dim_id]} not found in world.")
+        return
 
-    level = load_world(args.world_path)
-    print(f"📦 Loaded world from: {args.world_path}")
-    print(f"🌍 Dimension: {dim_key.capitalize()}")
-    print(f"🎯 Center chunk: {center}")
-
-    all_chunks = get_chunk_coords(level, dim_id)
-    all_chunks.sort(key=lambda c: compute_distance_sq(c, center), reverse=not args.closest)
-    selected_chunks = all_chunks[:args.limit]
-    print(f"🧱 Processing {len(selected_chunks)} chunks...")
+    print(f"📦 Loaded world. Scanning {DIMENSIONS[dim_id]}...")
+    chunk_coords = list(level.all_chunk_coords(dim_id))
+    chunk_coords.sort(key=lambda c: (c[0]-center[0])**2 + (c[1]-center[1])**2, reverse=sort_reverse)
 
     prunable_chunks = []
     not_prunable_chunks = []
 
-    for i, (cx, cz) in enumerate(selected_chunks, 1):
-        is_prunable, x, z, reason, block_counts = scan_chunk_for_pruning(
-            cx, cz, dim_id, level, OVERWORLD_NATURAL_BLOCKS, debug_mode
-        )
+    scanned = 0
+    for (x, z) in chunk_coords[:args.limit]:
+        scanned += 1
+        try:
+            chunk = level.get_chunk(x, z, dim_id)
+            blocks = chunk.blocks
+            palette = chunk.block_palette
+            height = blocks.shape[0]
 
-        if is_prunable:
-            prunable_chunks.append((dim_id, x, z))
-            if debug_mode == "pruneable":
-                print(f"\n🟢 First pruneable chunk at ({x}, {z}):")
-                for block, count in block_counts.most_common():
-                    print(f"  {block}: {count}")
-                break
-        else:
-            not_prunable_chunks.append((dim_id, x, z, reason))
-            if debug_mode == "nonpruneable":
-                print(f"\n❌ First non-pruneable chunk at ({x}, {z}) due to: {reason}")
-                for block, count in block_counts.most_common():
-                    print(f"  {block}: {count}")
-                break
+            block_counts = Counter()
+            is_prunable = True
+            first_block_coords = (0, 0, 0)
+            reason = None
 
-        if i % 50 == 0:
-            total = len(prunable_chunks) + len(not_prunable_chunks)
-            p_pct = (len(prunable_chunks) / total * 100) if total else 0
-            np_pct = (len(not_prunable_chunks) / total * 100) if total else 0
-            print(f"🔄 Scanned: {i} | 🟢 Prunable: {len(prunable_chunks)} ({p_pct:.1f}%) | ❌ Not prunable: {len(not_prunable_chunks)} ({np_pct:.1f}%)")
+            for y in range(height):
+                for lx in range(16):
+                    for lz in range(16):
+                        idx = blocks[lx, y, lz]
+                        block = palette[idx]
+                        full_name = f"{block.namespace}:{block.base_name}"
+                        block_counts[full_name] += 1
+                        if full_name not in OVERWORLD_NATURAL_BLOCKS:
+                            is_prunable = False
+                            reason = full_name
+                            first_block_coords = (lx, y, lz)
+                            break
+                    if not is_prunable:
+                        break
+                if not is_prunable:
+                    break
 
-    level.close()
+            wx = x * 16 + first_block_coords[0]
+            wz = z * 16 + first_block_coords[2]
 
-    print("\n✅ Done.")
-    print(f"🟢 Total prunable: {len(prunable_chunks)}")
-    print(f"❌ Total not prunable: {len(not_prunable_chunks)}")
+            if is_prunable:
+                prunable_chunks.append((dim_id, x, z))
+                if debug_mode == "pruneable":
+                    print(f"\n🟢 First pruneable chunk at chunk ({x}, {z}), world coordinates ({wx}, {wz})")
+                    for block, count in block_counts.most_common():
+                        tag = "✅" if block in OVERWORLD_NATURAL_BLOCKS else "❌"
+                        print(f"  {tag} {block}: {count}")
+                    break
+            else:
+                not_prunable_chunks.append((dim_id, x, z, reason))
+                if debug_mode == "nonpruneable":
+                    print(f"\n❌ First non-pruneable chunk at chunk ({x}, {z}) due to: {reason}, world coordinates ({wx}, {wz})")
+                    for block, count in block_counts.most_common():
+                        tag = "✅" if block in OVERWORLD_NATURAL_BLOCKS else "❌"
+                        print(f"  {tag} {block}: {count}")
+                    break
+
+        except Exception as e:
+            print(f"⚠️ Skipping chunk ({x}, {z}): {e}")
+
+    print(f"\n🔍 Done. Scanned {scanned} chunks.")
+    print(f"🟢 Prunable: {len(prunable_chunks)}")
+    print(f"❌ Not prunable: {len(not_prunable_chunks)}")
 
     if prunable_chunks:
-        print("\n🧪 Sample prunable chunks:")
+        print("\n🔹 Example prunable chunks:")
         for chunk in prunable_chunks[:5]:
-            print(f"  {chunk}")
+            print("  ", chunk)
+
     if not_prunable_chunks:
-        print("\n🧪 Sample not prunable chunks (with reason):")
+        print("\n🔸 Example non-prunable chunks:")
         for chunk in not_prunable_chunks[:5]:
-            print(f"  {chunk}")
+            print("  ", chunk)
 
     elapsed = time.time() - start_time
-    print(f"\n⏱️ Elapsed time: {elapsed:.2f} seconds")
+    print(f"\n✅ Elapsed time: {elapsed:.2f} seconds")
 
 if __name__ == "__main__":
     main()
