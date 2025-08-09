@@ -62,6 +62,7 @@ def init_plot(chunk_coords):
     location_nonpruned = ax.scatter([], [], c='green', label="Non-Pruned (By Location)", marker='.', s=5)  # Green for non-pruned (location-based)
     analyze_pruned = ax.scatter([], [], c='lightgreen', label="Pruned (By Scanning)", marker='.', s=5)  # Light green for pruned (scan-based)
     analyze_nonpruned = ax.scatter([], [], c='lightcoral', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light coral for non-pruned (scan-based)
+    unknown = ax.scatter([], [], c='gray', label="Not Yet Processed", marker='.', s=5)  # Light coral for non-pruned (scan-based)
 
     # Position the legend outside the plot area to maximize space for the graph
     ax.legend(loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status")
@@ -69,7 +70,7 @@ def init_plot(chunk_coords):
     # Adjust layout to remove extra whitespace
     plt.tight_layout()
 
-    return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned
+    return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown
 
 
 
@@ -166,7 +167,7 @@ def main():
     chunk_coords.sort(key=lambda c: (c[0] - center[0])**2 + (c[1] - center[1])**2, reverse=sort_reverse)
 
     # Initialize real-time plot
-    fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned = init_plot(chunk_coords)
+    fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown = init_plot(chunk_coords)
 
     # Location-based pruning (no need to pass ax, only pass scatter plots)
     chunk_coords = location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned)
@@ -174,6 +175,12 @@ def main():
     # Second stage: Pass the remaining chunks for regular scanning
     print(f"📍 Location-based pruning complete. {len(chunk_coords)} chunks remaining for regular scanning.")
     
+
+    # Add all the remaining chunk_coords to the "Not Yet Processed" (unknown) scatter plot
+    remaining_x = [cx * 16 for cx, _ in chunk_coords]  # Convert chunk coordinates to block coordinates
+    remaining_z = [cz * 16 for _, cz in chunk_coords]
+    unknown.set_offsets(list(zip(remaining_x, remaining_z)))  # Update the unknown scatter plot with remaining chunks
+
     # If limit is 0, don't limit the number of chunks, otherwise, apply the limit to the remaining chunks
     if args.limit == 0:
         limited = chunk_coords  # No limit on the chunks
