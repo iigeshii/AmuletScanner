@@ -7,8 +7,10 @@ from collections import Counter
 from collections import defaultdict
 import logging
 import matplotlib.pyplot as plt
-from block_definitions import OVERWORLD_NATURAL_BLOCKS  # Import the block definitions
+import time
 
+from location_rules import make_location_decision  # Import the location decision function
+from block_definitions import OVERWORLD_NATURAL_BLOCKS  # Import the block definitions
 
 DIMENSIONS = {
     "minecraft:overworld": "Overworld",
@@ -16,24 +18,52 @@ DIMENSIONS = {
     "minecraft:the_end": "End"
 }
 
+import matplotlib.pyplot as plt
+
+import matplotlib.pyplot as plt
+
+import matplotlib.pyplot as plt
+
 # Initialize real-time plot for coordinates
-def init_plot():
+def init_plot(chunk_coords):
     plt.ion()  # Turn on interactive mode
     fig, ax = plt.subplots()
     ax.set_title("Pruned vs Non-Pruned Chunk Coordinates")
     ax.set_xlabel("X Coordinates")
     ax.set_ylabel("Z Coordinates")
-    
-    # Set axis limits (you can adjust based on your expected range)
-    ax.set_xlim(-1000, 1000)  
-    ax.set_ylim(-1000, 1000)  
-    
-    # Initialize scatter plots for pruned and non-pruned chunks (but no initial data)
-    pruned_coords = ax.scatter([], [], c='green', label="Pruned", marker='o', s=10)  # s=10 for small dots
-    non_pruned_coords = ax.scatter([], [], c='red', label="Non-Pruned", marker='x', s=10)  # s=10 for small dots
-    
+
+    # Get the 4 corners of the chunk coordinates (min/max X and Z)
+    min_x_chunk = min(chunk_coords, key=lambda c: c[0])[0]
+    max_x_chunk = max(chunk_coords, key=lambda c: c[0])[0]
+    min_z_chunk = min(chunk_coords, key=lambda c: c[1])[1]
+    max_z_chunk = max(chunk_coords, key=lambda c: c[1])[1]
+
+    # Convert those 4 corner chunks to block coordinates (multiply by 16)
+    min_x = min_x_chunk * 16
+    max_x = max_x_chunk * 16
+    min_z = min_z_chunk * 16
+    max_z = max_z_chunk * 16
+
+    # Find the maximum extent (based on the farthest corner) and apply padding
+    max_extent = max(abs(min_x), abs(max_x), abs(min_z), abs(max_z))
+
+    # Set axis limits based on the max extent (making the plot square)
+    padding = 100  # You can adjust this padding as needed
+    ax.set_xlim(-max_extent - padding, max_extent + padding)
+    ax.set_ylim(-max_extent - padding, max_extent + padding)
+
+    # Ensure the plot is square
+    ax.set_aspect('equal', adjustable='box')
+
+    # Initialize scatter plots for pruned and non-pruned chunks (with no initial data)
+    location_pruned = ax.scatter([], [], c='red', label="Pruned (By Location)", marker='.', s=5)  # Red for pruned (location-based)
+    location_nonpruned = ax.scatter([], [], c='green', label="Non-Pruned (By Location)", marker='.', s=5)  # Green for non-pruned (location-based)
+    analyze_pruned = ax.scatter([], [], c='lightgreen', label="Pruned (By Scanning)", marker='.', s=5)  # Light green for pruned (scan-based)
+    analyze_nonpruned = ax.scatter([], [], c='lightcoral', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light coral for non-pruned (scan-based)
+
     ax.legend(loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status")  # Legend outside the plot area
-    return fig, ax, pruned_coords, non_pruned_coords
+    return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned
+
 
 
 def update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, non_pruned_coords, ax):
@@ -93,6 +123,8 @@ def get_center(args):
         return (0, 0)
 
 def main():
+    # Start the timer
+    start_time = time.time()
 
     # Suppress WARNING and lower messages from all modules
     logging.getLogger().setLevel(logging.ERROR)
@@ -125,20 +157,97 @@ def main():
     chunk_coords = list(level.all_chunk_coords(dim_id))
     print(f"🧱 Found {len(chunk_coords)} chunks in {DIMENSIONS[dim_id]}")
     chunk_coords.sort(key=lambda c: (c[0] - center[0])**2 + (c[1] - center[1])**2, reverse=sort_reverse)
-    # If limit is 0, don't limit the number of chunks, otherwise, apply the limit
+
+    # Initialize real-time plot
+    fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned = init_plot(chunk_coords)
+
+    # Location-based pruning (no need to pass ax, only pass scatter plots)
+    chunk_coords = location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned)
+
+    # Second stage: Pass the remaining chunks for regular scanning
+    print(f"📍 Location-based pruning complete. {len(chunk_coords)} chunks remaining for regular scanning.")
+    
+    # If limit is 0, don't limit the number of chunks, otherwise, apply the limit to the remaining chunks
     if args.limit == 0:
         limited = chunk_coords  # No limit on the chunks
+        print(f"🔍 Remaining chunks to process: {len(limited)} chunk(s) (no limit applied)...")
     else:
         limited = chunk_coords[:args.limit]  # Limit the chunks to the specified number
-    print(f"🔍 Processing {len(limited)} chunk(s)...")
+        print(f"🔍 Remaining chunks to process: {len(limited)} chunk(s) (limited to {args.limit} chunks)...")
+
+    # Dont' run yet
+    #scan_chunks(level, dim_id, limited, args)
+
+    # Save the world file now.
+    level.save()
+    print("💾 World saved with pruned chunks removed.")
+
+    # Stop the timer and print elapsed time
+    elapsed = time.time() - start_time
+    print(f"\n✅ Elapsed time: {elapsed:.2f} seconds")
+
+    # Prompt user to press Enter to keep the graph open
+    input("⏸️ Press Enter to close the plot and exit...")
+    plt.close(fig)  # Close the plot window when user presses Enter
+
+
     
-    scan_chunks(level, dim_id, limited, args)
+def location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned):
+    pruned_x = []
+    pruned_z = []
+    non_pruned_x = []
+    non_pruned_z = []
+    pruned_count = 0
+    unpruned_count = 0
+
+    remaining_chunks = []  # List to store chunks that will be processed further
+
+    # First stage: Location-based pruning
+    print("📍 Processing location-based pruning...")
+
+    for cx, cz in chunk_coords:  # Iterate over the list
+        # Call the location decision function to determine pruning action
+        decision = make_location_decision(cx, cz)
+
+        if decision == "prune":
+            # If the chunk is decided to be pruned, add it to the pruned list
+            pruned_x.append(cx * 16)  # Convert chunk coordinates to block coordinates
+            pruned_z.append(cz * 16)
+
+            pruned_count += 1  # Increment the pruned chunk count
+
+            # Remove the chunk from the world
+            level.delete_chunk(cx, cz, dimension=dim_id)
+
+            # Do not add this chunk to the remaining_chunks list; it's pruned and removed from further processing
+
+        elif decision == "keep":
+            # If the chunk is kept, add it to the non-pruned list
+            non_pruned_x.append(cx * 16)
+            non_pruned_z.append(cz * 16)
+
+            unpruned_count += 1  # Increment the unpruned chunk count
+
+        else:
+            # For any other decision (like "continue"), just add the chunk to the remaining list
+            remaining_chunks.append((cx, cz))
+
+    # Print the counts of pruned and unpruned chunks
+    print(f"📍 Location-based pruning complete. {pruned_count} chunks pruned, {unpruned_count} chunks kept.")
+    
+    # Once all chunks are processed, update the scatter plots
+    location_pruned.set_offsets(list(zip(pruned_x, pruned_z)))  # Update pruned scatter plot
+    location_nonpruned.set_offsets(list(zip(non_pruned_x, non_pruned_z)))  # Update non-pruned scatter plot
+
+    # Return the updated list of chunks that will be processed further
+    return remaining_chunks
 
 
-import time
-from location_rules import make_location_decision  # Import the location decision function
+
+
+
 def scan_chunks(level, dim_id, chunk_coords, args):
-    start_time = time.time()
+
 
     pruned_x = []
     pruned_z = []
@@ -148,9 +257,6 @@ def scan_chunks(level, dim_id, chunk_coords, args):
     protected_z = []  # For protected chunks within the keep-radius
     processed_count = 0
     total_chunks = len(chunk_coords)
-
-    # Initialize real-time plot
-    fig, ax, pruned_coords, non_pruned_coords = init_plot()
 
     pruned_chunks = []  # This is where pruned chunk coordinates will be stored
     nonprunable_chunks = set()  # for keep-radius expansion
@@ -293,12 +399,7 @@ def scan_chunks(level, dim_id, chunk_coords, args):
     for block, count in sorted_non_prune_block_counts:
         print(f"  {block}: {count}")
     
-    elapsed = time.time() - start_time
-    print(f"\n✅ Elapsed time: {elapsed:.2f} seconds")
 
-    # Prompt user to press Enter to keep the graph open
-    input("⏸️ Press Enter to close the plot and exit...")
-    plt.close(fig)  # Close the plot window when user presses Enter
 
 
 
