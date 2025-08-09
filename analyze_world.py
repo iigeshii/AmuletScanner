@@ -36,17 +36,18 @@ def init_plot():
     return fig, ax, pruned_coords, non_pruned_coords
 
 
-# Update the plot with new coordinates and dynamically adjust axis limits
 def update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, non_pruned_coords, ax):
-    # Update the points (scatter plot)
-    pruned_coords.set_offsets(list(zip(pruned_x, pruned_z)))
-    non_pruned_coords.set_offsets(list(zip(non_pruned_x, non_pruned_z)))
+    # Only update if there are coordinates to plot
+    if pruned_x and pruned_z:
+        pruned_coords.set_offsets(list(zip(pruned_x, pruned_z)))
+    if non_pruned_x and non_pruned_z:
+        non_pruned_coords.set_offsets(list(zip(non_pruned_x, non_pruned_z)))
     
     # Dynamically adjust axis limits
-    x_min = min(min(pruned_x), min(non_pruned_x), 0) - 10
-    x_max = max(max(pruned_x), max(non_pruned_x), 0) + 10
-    y_min = min(min(pruned_z), min(non_pruned_z), 0) - 10
-    y_max = max(max(pruned_z), max(non_pruned_z), 0) + 10
+    x_min = min(min(pruned_x, default=0), min(non_pruned_x, default=0)) - 10
+    x_max = max(max(pruned_x, default=0), max(non_pruned_x, default=0)) + 10
+    y_min = min(min(pruned_z, default=0), min(non_pruned_z, default=0)) - 10
+    y_max = max(max(pruned_z, default=0), max(non_pruned_z, default=0)) + 10
     
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(y_min, y_max)
@@ -56,6 +57,7 @@ def update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, n
 
     plt.draw()
     plt.pause(0.1)  # Pause to allow the plot to update
+
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Analyze chunk coordinates and pruneability.")
@@ -72,7 +74,7 @@ def parse_arguments():
     parser.add_argument("--nether", action="store_true", help="Only process Nether dimension")
     parser.add_argument("--end", action="store_true", help="Only process End dimension")
     
-    parser.add_argument("--limit", type=int, default=20000, help="Maximum number of chunks to process")
+    parser.add_argument("--limit", type=int, default=0, help="Maximum number of chunks to process")
     parser.add_argument("-dp", "--debug-pruneable", action="store_true", help="Show block info for the first pruneable chunk and pause")
     parser.add_argument("-dnp", "--debug-nonpruneable", action="store_true", help="Show block info for the first non-pruneable chunk and pause")
 
@@ -123,12 +125,18 @@ def main():
     chunk_coords = list(level.all_chunk_coords(dim_id))
     print(f"🧱 Found {len(chunk_coords)} chunks in {DIMENSIONS[dim_id]}")
     chunk_coords.sort(key=lambda c: (c[0] - center[0])**2 + (c[1] - center[1])**2, reverse=sort_reverse)
-    limited = chunk_coords[:args.limit]
+    # If limit is 0, don't limit the number of chunks, otherwise, apply the limit
+    if args.limit == 0:
+        limited = chunk_coords  # No limit on the chunks
+    else:
+        limited = chunk_coords[:args.limit]  # Limit the chunks to the specified number
     print(f"🔍 Processing {len(limited)} chunk(s)...")
     
     scan_chunks(level, dim_id, limited, args)
 
 
+import time
+from location_rules import make_location_decision  # Import the location decision function
 def scan_chunks(level, dim_id, chunk_coords, args):
     start_time = time.time()
 
@@ -151,6 +159,26 @@ def scan_chunks(level, dim_id, chunk_coords, args):
     non_prune_block_counts = defaultdict(int)
 
     for cx, cz in chunk_coords:
+        # Call the location decision function to determine pruning action
+        decision = make_location_decision(cx, cz)
+        
+        if decision == "prune":
+            # If the chunk is decided to be pruned, skip further processing
+            pruned_x.append(cx * 16)
+            pruned_z.append(cz * 16)
+            pruned_chunks.append((cx, cz))  # Store pruned chunks here
+            ax.scatter(cx * 16, cz * 16, c='red', marker='o', s=10)  # Red for pruned (dot)
+            continue  # Skip further processing for this chunk
+        
+        elif decision == "keep":
+            # If the chunk is decided to be kept, skip further processing
+            non_pruned_x.append(cx * 16)
+            non_pruned_z.append(cz * 16)
+            nonprunable_chunks.add((cx, cz))  # Add to non-prunable list
+            ax.scatter(cx * 16, cz * 16, c='green', marker='o', s=10)  # Green for keep (dot)
+            continue  # Skip further processing for this chunk
+
+        # If decision is "continue", proceed with regular scanning
         chunk = level.get_chunk(cx, cz, dimension=dim_id)
         blocks = chunk.blocks
         palette = chunk.block_palette
@@ -193,6 +221,7 @@ def scan_chunks(level, dim_id, chunk_coords, args):
                 for name in sorted(prune_blocks):
                     print(f"  ✅ {name}")
                 input("⏸️ Press Enter to continue scanning...")
+            ax.scatter(bx, bz, c='red', marker='o', s=10)  # Red for pruned (dot)
         else:
             non_pruned_x.append(bx)
             non_pruned_z.append(bz)
@@ -205,6 +234,7 @@ def scan_chunks(level, dim_id, chunk_coords, args):
                     print(f"  ❌ {name}")
                 print(blocks)
                 input("⏸️ Press Enter to continue to next chunk...")
+            ax.scatter(bx, bz, c='green', marker='o', s=10)  # Green for non-pruned (dot)
 
         # Increment count for each block that prevented pruning
         for block in no_prune_blocks:
@@ -269,6 +299,7 @@ def scan_chunks(level, dim_id, chunk_coords, args):
     # Prompt user to press Enter to keep the graph open
     input("⏸️ Press Enter to close the plot and exit...")
     plt.close(fig)  # Close the plot window when user presses Enter
+
 
 
 
