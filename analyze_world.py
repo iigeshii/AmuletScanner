@@ -75,15 +75,15 @@ def init_plot(chunk_coords, base_locations):
         
         if location_type == "rectangle":
             ((x1, z1), (x2, z2)) = location_data
-            loc_handle = ax.scatter([x1, x2], [z1, z2], c='blue', s=80)  # Rectangle (no *16)
+            loc_handle = ax.scatter([x1, x2], [z1, z2], c='blue', s=20)  # Rectangle (no *16)
             location_handles.append(loc_handle)
-            location_labels.append(f"{name} (Rectangle)")  # Add to "Locations" section
+            location_labels.append(f"{name}")  # Add to "Locations" section
         elif location_type == "circle":
             (center, radius) = location_data
             cx, cz = center
-            loc_handle = ax.scatter(cx, cz, c='orange', s=100)  # Circle (no *16)
+            loc_handle = ax.scatter(cx, cz, c='orange', s=20)  # Circle (no *16)
             location_handles.append(loc_handle)
-            location_labels.append(f"{name} (Circle)")  # Add to "Locations" section
+            location_labels.append(f"{name}")  # Add to "Locations" section
 
     # Create arbitrary dummy handles for the two legend sections
     chunk_status_dummy = mlines.Line2D([], [], color='white', marker='.', label='Chunk Status', markersize=5)  # Placeholder for "Chunk Status"
@@ -95,7 +95,7 @@ def init_plot(chunk_coords, base_locations):
     # Append "Locations" handles and labels to the legend, and include the dummy handles to separate the sections
     ax.legend(handles=[chunk_status_dummy] + handles + [location_dummy] + location_handles, 
               labels=[chunk_status_dummy.get_label()] + labels + [location_dummy.get_label()] + location_labels, 
-              loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status", title_fontsize="large", fontsize="small")
+              loc="upper left", bbox_to_anchor=(1, 1), title="Legend", title_fontsize="large", fontsize="small")
 
     # Adjust layout to remove extra whitespace
     plt.tight_layout()
