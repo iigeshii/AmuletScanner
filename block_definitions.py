@@ -80,4 +80,53 @@ OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:hanging_roots",  # Found in the new mangrove biome
     "universal_minecraft:cobbled_deepslate",  # Found in the deep slate layers
     "universal_minecraft:cobblestone",  # Cobblestone generated when mining stone
+    
+    # --- Newly Added Blocks ---
+    "universal_minecraft:leaf_litter",  # Fallen leaves from trees
+    "universal_minecraft:sculk_vein",  # Sculk veins from the deep dark
+    "universal_minecraft:sculk",  # Sculk block
+    "universal_minecraft:cobweb",  # Cobweb, commonly found in caves
+    "universal_minecraft:cocoa",  # Cocoa beans, used in crafting
+    "universal_minecraft:melon",  # Melon, found in jungles and villages
+    "universal_minecraft:sculk_sensor",  # Sculk sensor, used for redstone mechanics
+    "universal_minecraft:sculk_catalyst",  # Sculk catalyst, found in the deep dark
+
+    # --- Additional blocks from the new request ---
+    "universal_minecraft:sandstone",  # Sandstone found in deserts and beaches
+    "universal_minecraft:coral_block",  # Coral block found in underwater coral reefs
+    "universal_minecraft:coral_fan",  # Coral fan found in underwater coral reefs
+    "universal_minecraft:ice",  # Ice found in cold biomes
+    "universal_minecraft:sea_pickle",  # Sea pickle found underwater
+    "universal_minecraft:snow_block",  # Snow block found in cold biomes
+    "universal_minecraft:packed_ice",  # Packed ice found in cold biomes
+    "universal_minecraft:terracotta",  # Terracotta block from deserts and mesas
+    "universal_minecraft:red_sand",  # Red sand found in deserts
+    "universal_minecraft:mangrove_roots",  # Roots of mangrove trees
+    "universal_minecraft:muddy_mangrove_roots",  # Muddy roots found in mangrove biomes
+    "universal_minecraft:mangrove_propagule",  # Mangrove sapling
+    "universal_minecraft:sculk_shrieker",  # Sculk shrieker used for sculk mechanics
+    "universal_minecraft:cactus",  # Cactus found in desert biomes
+    "universal_minecraft:grass_path",  # Grass path block found in villages
+    "universal_minecraft:coarse_dirt",  # Coarse dirt found in certain biomes
+    "universal_minecraft:mushroom_stem",  # Mushroom stem found in mushroom biomes
+    "universal_minecraft:lily_pad",  # Lily pad found in swamps and other bodies of water
+    "universal_minecraft:mycelium",  # Mycelium found in mushroom biomes
+    "universal_minecraft:brown_mushroom",  # Brown mushroom found in dark places
+    "universal_minecraft:brown_mushroom_block",  # Brown mushroom block used for crafting
+    "universal_minecraft:red_mushroom_block",  # Red mushroom block used for crafting
+    "universal_minecraft:blue_ice",  # Blue ice found in cold biomes
+    "universal_minecraft:pink_petals",  # Petals found in various biomes
+    "universal_minecraft:prismarine",  # Prismarine block found underwater
+    "universal_minecraft:prismarine_bricks",  # Prismarine bricks found underwater
+    "universal_minecraft:bee_nest",  # Bee nest block found in forest biomes
+    "universal_minecraft:beehive",  # Beehive block used for beekeeping
+    "universal_minecraft:suspicious_sand",  # Suspicious sand found in desert temples
+    "universal_minecraft:packed_mud",  # Packed mud found in warm biomes
+    "universal_minecraft:beetroots",  # Beetroots found in villages and farms
+    "universal_minecraft:rooted_dirt",  # Rooted dirt found near trees
+    "universal_minecraft:carrots",  # Carrots found in villages and farms
+    "universal_minecraft:mud_bricks",  # Mud bricks found in certain biomes
+    "universal_minecraft:coal_block",  # Coal block used in crafting and mining
+    "universal_minecraft:pumpkin_stem",  # Pumpkin stem found in farms
+    "universal_minecraft:red_sandstone"  # Red sandstone found in desert biomes
 }
