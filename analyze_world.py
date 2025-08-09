@@ -6,7 +6,7 @@ import time
 import shutil
 from collections import Counter
 import logging
-
+import math
 
 DIMENSIONS = {
     "minecraft:overworld": "Overworld",
@@ -41,6 +41,7 @@ OVERWORLD_NATURAL_BLOCKS = {
     # --- Glow and dripstone features ---
     "universal_minecraft:glow_lichen",
     "universal_minecraft:dripstone_block", "universal_minecraft:pointed_dripstone",
+    "universal_minecraft:big_dripleaf_stem",
 
     # --- Magma and infested blocks ---
     "universal_minecraft:magma_block",
@@ -54,7 +55,7 @@ OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:redstone_ore", "universal_minecraft:deepslate_redstone_ore",
     "universal_minecraft:lapis_ore", "universal_minecraft:deepslate_lapis_ore",
     "universal_minecraft:diamond_ore", "universal_minecraft:deepslate_diamond_ore",
-    "universal_minecraft:emerald_ore",
+    "universal_minecraft:emerald_ore", "universal_minecraft:obsidian",
 
     # --- Geode features ---
     "universal_minecraft:amethyst_block", "universal_minecraft:budding_amethyst",
@@ -65,7 +66,29 @@ OVERWORLD_NATURAL_BLOCKS = {
 
     # --- Fallback/general vegetation ---
     "universal_minecraft:plant", "universal_minecraft:double_plant",
-    "universal_minecraft:leaves", "universal_minecraft:log"
+    "universal_minecraft:leaves", "universal_minecraft:log",
+
+    # --- Ocean ---
+    "universal_minecraft:sand",
+    "universal_minecraft:seagrass",
+    "universal_minecraft:tall_seagrass",
+    "universal_minecraft:kelp",
+    "universal_minecraft:kelp_plant",
+    "universal_minecraft:bamboo",
+    "universal_minecraft:fire",
+    "universal_minecraft:podzol",
+    "universal_minecraft:cocoa",
+    "universal_minecraft:melon",
+    "universal_minecraft:sugar_cane",
+    "universal_minecraft:cobblestone",
+    "universal_minecraft:mossy_cobblestone"
+
+    "universal_minecraft:dark_prismarine",
+    "universal_minecraft:prismarine",
+    "universal_minecraft:prismarine_bricks",
+    "universal_minecraft:sea_lantern",
+
+    "raw_iron_block"
 }
 
 
@@ -117,6 +140,7 @@ def main():
     if os.path.exists(world_copy_path):
         print(f"🗑️ Deleting old pruned copy at {world_copy_path}")
         shutil.rmtree(world_copy_path)
+        
     print(f"📁 Copying world to {world_copy_path}...")
     shutil.copytree(args.world_path, world_copy_path)
 
@@ -148,66 +172,62 @@ def scan_chunks(level, dim_id, chunk_coords, args):
     prunable_chunks = []
 
     for cx, cz in chunk_coords:
-        try:
-            chunk = level.get_chunk(cx, cz, dimension=dim_id)
-            palette = chunk.block_palette
-            level.unload
 
-            # store two sets of items.
-            natural_blocks_found = set()
-            non_natural_blocks_found = set()
+        chunk = level.get_chunk(cx, cz, dimension=dim_id)
+        blocks = chunk.blocks
+        palette = chunk.block_palette
+        height = blocks.shape[0]
 
-            # Step 2: Scan Chunk Block Palette
-            # When scanning a chunk, look at its block palette (not individual blocks—faster):
-            # If all blocks in the palette are in your "natural" list → consider the chunk prunable
-            # If any block is not in the list → consider the chunk modified
-            # You can also track non-natural blocks and print examples for tuning your list.
-            for block in palette:
-                block_name = block.namespaced_name
-                if block_name in OVERWORLD_NATURAL_BLOCKS:
-                    natural_blocks_found.add(block_name)
-                else:
-                    non_natural_blocks_found.add(block_name)
+        prune_blocks = set()
+        no_prune_blocks = set()
 
-            # Step 3 (Optional): Check Block Entities
-            # Block entities like:
-            # chest, barrel, furnace, lectern, sign, etc.
-            # These don’t always show up in the block palette (especially if they're air + data).
-            # So scan the chunk’s block entities list too. If any are present, treat the chunk as modified.
-            #if chunk.block_entities:
-            #    for pos, block_entity in chunk.block_entities.items():
-            #        block_name = block_entity.namespaced_name
-            #        non_natural_blocks_found.add(block_name)
-
-            is_prunable = len(non_natural_blocks_found) == 0
-
-            bx, bz = cx * 16, cz * 16
+        for y in range(-64, 320):  # covers plenty above/below build limits
+            for x in range(16):
+                for z in range(16):
+                    idx = blocks[x, y, z]
+                    block = palette[idx]
+                    full_name = f"{block.namespace}:{block.base_name}"
+                    if full_name in OVERWORLD_NATURAL_BLOCKS:
+                        prune_blocks.add(full_name)
+                    else:
+                        no_prune_blocks.add(full_name)
 
 
-            if is_prunable:
-                prunable_count += 1
-                prunable_chunks.append((cx, cz))
-                if args.debug_pruneable and prunable_count == 1:
-                    print(f"🟢 DEBUG: First Pruneable Chunk at ({cx}, {cz}) | Blocks ({bx}, {bz})")
-                    for name in sorted(natural_blocks_found):
-                        print(f"  ✅ {name}")
-                    input("⏸️ Press Enter to continue scanning...")
+        # Scan all the entities in the chunk
+        for (bx, by, bz), block_entity in chunk.block_entities.items():
+            block_type = block_entity.base_name
+            ns = block_entity.namespace
+            full_name = f"{ns}:{block_type}"
+
+            if full_name in OVERWORLD_NATURAL_BLOCKS:
+                prune_blocks.add(full_name)
             else:
-                nonprunable_count += 1
-                if args.debug_nonpruneable:
-                    print(f"❌ DEBUG: Non-Pruneable Chunk #{nonprunable_count} at ({cx}, {cz}) | Blocks ({bx}, {bz})")
-                    for name in sorted(natural_blocks_found):
-                        print(f"  ✅ {name}")
-                    for name in sorted(non_natural_blocks_found):
-                        print(f"  ❌ {name}")
-                    input("⏸️ Press Enter to continue to next chunk...")
+                no_prune_blocks.add(full_name)
 
 
-        except Exception as e:
-            print(f"⚠️ Skipping chunk ({cx}, {cz}): {e}")
+        #decide if it's pruneable
+        is_chunk_prunable = len(no_prune_blocks) == 0
+        bx, bz = cx * 16, cz * 16
 
-        print(f"📊 Block Types in Chunk ({cx}, {cz}): "
-            f"{len(natural_blocks_found)} natural, {len(non_natural_blocks_found)} non-natural")
+        if is_chunk_prunable:
+            prunable_count += 1
+            prunable_chunks.append((cx, cz))
+            if args.debug_pruneable:
+                print(f"🟢 DEBUG: Pruneable Chunk at ({cx}, {cz}) | Blocks ({bx}, {bz})")
+                for name in sorted(prune_blocks):
+                    print(f"  ✅ {name}")
+                input("⏸️ Press Enter to continue scanning...")
+        else:
+            nonprunable_count += 1
+            if args.debug_nonpruneable:
+                print(f"❌ DEBUG: Non-Pruneable Chunk #{nonprunable_count} at ({cx}, {cz}) | Blocks ({bx}, {bz})")
+                for name in sorted(prune_blocks):
+                    print(f"  ✅ {name}")
+                for name in sorted(no_prune_blocks):
+                    print(f"  ❌ {name}")
+                print(chunk.blocks)
+                input("⏸️ Press Enter to continue to next chunk...")
+
 
         # ✅ Progress tracking
         processed_count += 1
@@ -216,19 +236,41 @@ def scan_chunks(level, dim_id, chunk_coords, args):
             print(f"🔄 Scanned: {processed_count:,} / {total_chunks:,} ({percent:.1f}%) | "
                 f"🟢 Prunable: {prunable_count:,} | ❌ Non-Prunable: {nonprunable_count:,}")
 
+    # ✅ After scanning, ask if we should prune
+    print("\n📊 Scan complete!")
+    print(f"🟢 Found {prunable_count:,} prunable chunks.")
+    choice = input("❓ Do you want to remove prunable chunks and save the world? (y/n): ").strip().lower()
 
-def print_debug_blocks(natural, non_natural):
-    print(f"\n🔍 Found natural blocks:")
-    for block in sorted(set(natural)):
-        print(f"   ✅ {block}")
-    print(f"\n🔍 Found non-natural blocks:")
-    for block in sorted(set(non_natural)):
-        print(f"   ❌ {block}")
+    if choice == "y":
+        for cx, cz in prunable_chunks:
+            try:
+                level.delete_chunk(cx, cz, dimension=dim_id)
+            except Exception as e:
+                print(f"⚠️ Could not delete chunk ({cx}, {cz}): {e}")
 
-def print_palette(palette):
-    print(f"\n🔍 Chunk palette contains:")
-    for i, block in enumerate(palette):
-        print(f"  [{i}] {block.namespace}:{block.base_name} - properties: {block.properties}")
+        # Save world after deletion
+        try:
+            level.save()
+            print("💾 World saved with prunable chunks removed.")
+        except Exception as e:
+            print(f"❌ Error saving world: {e}")
+    else:
+        print("🚫 No chunks were removed.")
+
+# # supposedly faster.. but not worky?
+
+# # Works if your Amulet build exposes numpy_array()
+# if hasattr(blocks, "numpy_array"):
+#     arr = blocks.numpy_array()
+#     used_indexes = set(arr.flatten())
+# else:
+#     # Some builds store it as _blocks (numpy ndarray)
+#     arr = getattr(blocks, "_blocks", None)
+#     if arr is not None:
+#         used_indexes = set(arr.flatten())
+#     else:
+#         raise RuntimeError("Cannot access raw block index array for this Amulet version")
+
 
 if __name__ == "__main__":
     main()
