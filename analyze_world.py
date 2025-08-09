@@ -19,6 +19,7 @@ DIMENSIONS = {
     "minecraft:the_end": "End"
 }
 
+import matplotlib.lines as mlines
 
 # Initialize real-time plot for coordinates
 def init_plot(chunk_coords, base_locations):
@@ -66,25 +67,40 @@ def init_plot(chunk_coords, base_locations):
     unknown = ax.scatter([], [], c='lightgray', label="Not Yet Processed", marker='.', s=5)  # Light gray for unknown chunks
 
     # Plot base locations as larger dots on the graph
+    location_handles = []  # For "Locations" section
+    location_labels = []  # For "Locations" section
+
     for (name, location_info), status in base_locations.items():  # Unpack the correct format of base locations
         location_type, location_data = location_info  # Extract location type and data
         
         if location_type == "rectangle":
             ((x1, z1), (x2, z2)) = location_data
-            ax.scatter([x1, x2], [z1, z2], c='blue', s=80, label=f"{name} (Location)")  # Rectangle (no *16)
+            loc_handle = ax.scatter([x1, x2], [z1, z2], c='blue', s=80)  # Rectangle (no *16)
+            location_handles.append(loc_handle)
+            location_labels.append(f"{name} (Rectangle)")  # Add to "Locations" section
         elif location_type == "circle":
             (center, radius) = location_data
             cx, cz = center
-            ax.scatter(cx, cz, c='orange', s=100, label=f"{name} (Location)")  # Circle (no *16)
+            loc_handle = ax.scatter(cx, cz, c='orange', s=100)  # Circle (no *16)
+            location_handles.append(loc_handle)
+            location_labels.append(f"{name} (Circle)")  # Add to "Locations" section
 
-    # Position the legend outside the plot area to maximize space for the graph
-    ax.legend(loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status")
+    # Create arbitrary dummy handles for the two legend sections
+    chunk_status_dummy = mlines.Line2D([], [], color='white', marker='.', label='Chunk Status', markersize=5)  # Placeholder for "Chunk Status"
+    location_dummy = mlines.Line2D([], [], color='white', marker='.', label='Locations', markersize=5)  # Placeholder for "Locations"
+    
+    # Create the custom legend with two sections: "Chunk Status" and "Locations"
+    handles, labels = ax.get_legend_handles_labels()
+
+    # Append "Locations" handles and labels to the legend, and include the dummy handles to separate the sections
+    ax.legend(handles=[chunk_status_dummy] + handles + [location_dummy] + location_handles, 
+              labels=[chunk_status_dummy.get_label()] + labels + [location_dummy.get_label()] + location_labels, 
+              loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status", title_fontsize="large", fontsize="small")
 
     # Adjust layout to remove extra whitespace
     plt.tight_layout()
 
     return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown
-
 
 
 def parse_arguments():
