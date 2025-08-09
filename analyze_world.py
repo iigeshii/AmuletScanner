@@ -9,6 +9,7 @@ import logging
 import matplotlib.pyplot as plt
 import time
 
+import location_rules
 from location_rules import make_location_decision  # Import the location decision function
 from block_definitions import OVERWORLD_NATURAL_BLOCKS  # Import the block definitions
 
@@ -20,10 +21,10 @@ DIMENSIONS = {
 
 
 # Initialize real-time plot for coordinates
-def init_plot(chunk_coords):
+def init_plot(chunk_coords, base_locations):
     plt.ion()  # Turn on interactive mode
     
-    # Calculate the maximum extent for the plot
+    # Get the 4 corners of the chunk coordinates (min/max X and Z)
     min_x_chunk = min(chunk_coords, key=lambda c: c[0])[0]
     max_x_chunk = max(chunk_coords, key=lambda c: c[0])[0]
     min_z_chunk = min(chunk_coords, key=lambda c: c[1])[1]
@@ -37,12 +38,12 @@ def init_plot(chunk_coords):
 
     # Find the maximum extent (based on the farthest corner) and apply padding
     max_extent = max(abs(min_x), abs(max_x), abs(min_z), abs(max_z))
-    padding = 100  # You can adjust this padding as needed
 
     # Create the figure and axes, and set the size of the plot to be larger
     fig, ax = plt.subplots(figsize=(10, 10))  # You can adjust the figsize to your liking
 
     # Set axis limits based on the max extent (making the plot square)
+    padding = 100  # You can adjust this padding as needed
     ax.set_xlim(-max_extent - padding, max_extent + padding)
     ax.set_ylim(-max_extent - padding, max_extent + padding)
 
@@ -62,7 +63,19 @@ def init_plot(chunk_coords):
     location_nonpruned = ax.scatter([], [], c='green', label="Non-Pruned (By Location)", marker='.', s=5)  # Green for non-pruned (location-based)
     analyze_pruned = ax.scatter([], [], c='lightgreen', label="Pruned (By Scanning)", marker='.', s=5)  # Light green for pruned (scan-based)
     analyze_nonpruned = ax.scatter([], [], c='lightcoral', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light coral for non-pruned (scan-based)
-    unknown = ax.scatter([], [], c='gray', label="Not Yet Processed", marker='.', s=5)  # Light coral for non-pruned (scan-based)
+    unknown = ax.scatter([], [], c='lightgray', label="Not Yet Processed", marker='.', s=5)  # Light gray for unknown chunks
+
+    # Plot base locations as larger dots on the graph
+    for (name, location_info), status in base_locations.items():  # Unpack the correct format of base locations
+        location_type, location_data = location_info  # Extract location type and data
+        
+        if location_type == "rectangle":
+            ((x1, z1), (x2, z2)) = location_data
+            ax.scatter([x1, x2], [z1, z2], c='blue', s=80, label=f"{name} (Location)")  # Rectangle (no *16)
+        elif location_type == "circle":
+            (center, radius) = location_data
+            cx, cz = center
+            ax.scatter(cx, cz, c='orange', s=100, label=f"{name} (Location)")  # Circle (no *16)
 
     # Position the legend outside the plot area to maximize space for the graph
     ax.legend(loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status")
@@ -72,29 +85,6 @@ def init_plot(chunk_coords):
 
     return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown
 
-
-
-def update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, non_pruned_coords, ax):
-    # Only update if there are coordinates to plot
-    if pruned_x and pruned_z:
-        pruned_coords.set_offsets(list(zip(pruned_x, pruned_z)))
-    if non_pruned_x and non_pruned_z:
-        non_pruned_coords.set_offsets(list(zip(non_pruned_x, non_pruned_z)))
-    
-    # Dynamically adjust axis limits
-    x_min = min(min(pruned_x, default=0), min(non_pruned_x, default=0)) - 10
-    x_max = max(max(pruned_x, default=0), max(non_pruned_x, default=0)) + 10
-    y_min = min(min(pruned_z, default=0), min(non_pruned_z, default=0)) - 10
-    y_max = max(max(pruned_z, default=0), max(non_pruned_z, default=0)) + 10
-    
-    ax.set_xlim(x_min, x_max)
-    ax.set_ylim(y_min, y_max)
-    
-    # Set the aspect ratio to be equal
-    ax.set_aspect('equal', adjustable='box')  # Ensures equal scaling for both axes
-
-    plt.draw()
-    plt.pause(0.1)  # Pause to allow the plot to update
 
 
 def parse_arguments():
@@ -167,7 +157,7 @@ def main():
     chunk_coords.sort(key=lambda c: (c[0] - center[0])**2 + (c[1] - center[1])**2, reverse=sort_reverse)
 
     # Initialize real-time plot
-    fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown = init_plot(chunk_coords)
+    fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown = init_plot(chunk_coords, location_rules.base_locations)
 
     # Location-based pruning (no need to pass ax, only pass scatter plots)
     chunk_coords = location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned)
