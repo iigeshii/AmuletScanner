@@ -18,21 +18,12 @@ DIMENSIONS = {
     "minecraft:the_end": "End"
 }
 
-import matplotlib.pyplot as plt
-
-import matplotlib.pyplot as plt
-
-import matplotlib.pyplot as plt
 
 # Initialize real-time plot for coordinates
 def init_plot(chunk_coords):
     plt.ion()  # Turn on interactive mode
-    fig, ax = plt.subplots()
-    ax.set_title("Pruned vs Non-Pruned Chunk Coordinates")
-    ax.set_xlabel("X Coordinates")
-    ax.set_ylabel("Z Coordinates")
-
-    # Get the 4 corners of the chunk coordinates (min/max X and Z)
+    
+    # Calculate the maximum extent for the plot
     min_x_chunk = min(chunk_coords, key=lambda c: c[0])[0]
     max_x_chunk = max(chunk_coords, key=lambda c: c[0])[0]
     min_z_chunk = min(chunk_coords, key=lambda c: c[1])[1]
@@ -46,14 +37,25 @@ def init_plot(chunk_coords):
 
     # Find the maximum extent (based on the farthest corner) and apply padding
     max_extent = max(abs(min_x), abs(max_x), abs(min_z), abs(max_z))
+    padding = 100  # You can adjust this padding as needed
+
+    # Create the figure and axes, and set the size of the plot to be larger
+    fig, ax = plt.subplots(figsize=(10, 10))  # You can adjust the figsize to your liking
 
     # Set axis limits based on the max extent (making the plot square)
-    padding = 100  # You can adjust this padding as needed
     ax.set_xlim(-max_extent - padding, max_extent + padding)
     ax.set_ylim(-max_extent - padding, max_extent + padding)
 
     # Ensure the plot is square
     ax.set_aspect('equal', adjustable='box')
+
+    # Set the plot title and labels
+    ax.set_title("Pruned vs Non-Pruned Chunk Coordinates")
+    ax.set_xlabel("X -->")
+    ax.set_ylabel("<-- Z")
+
+    # Reverse the Y-axis
+    ax.set_ylim(ax.get_ylim()[::-1])  # Reverse the Y-axis limits
 
     # Initialize scatter plots for pruned and non-pruned chunks (with no initial data)
     location_pruned = ax.scatter([], [], c='red', label="Pruned (By Location)", marker='.', s=5)  # Red for pruned (location-based)
@@ -61,7 +63,12 @@ def init_plot(chunk_coords):
     analyze_pruned = ax.scatter([], [], c='lightgreen', label="Pruned (By Scanning)", marker='.', s=5)  # Light green for pruned (scan-based)
     analyze_nonpruned = ax.scatter([], [], c='lightcoral', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light coral for non-pruned (scan-based)
 
-    ax.legend(loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status")  # Legend outside the plot area
+    # Position the legend outside the plot area to maximize space for the graph
+    ax.legend(loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status")
+
+    # Adjust layout to remove extra whitespace
+    plt.tight_layout()
+
     return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned
 
 
@@ -228,6 +235,7 @@ def location_based_pruning(level, dim_id, chunk_coords, location_pruned, locatio
 
             unpruned_count += 1  # Increment the unpruned chunk count
 
+            # Do not add this chunk to the remaining_chunks list; it's nonpruned and removed from further processing
         else:
             # For any other decision (like "continue"), just add the chunk to the remaining list
             remaining_chunks.append((cx, cz))
