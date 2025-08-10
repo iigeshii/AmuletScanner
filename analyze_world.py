@@ -65,7 +65,7 @@ def init_plot(chunk_coords, base_locations):
     location_pruned = ax.scatter([], [], c='red', label="Pruned (By Location)", marker='.', s=5)  # Red for pruned (location-based)
     location_nonpruned = ax.scatter([], [], c='green', label="Non-Pruned (By Location)", marker='.', s=5)  # Green for non-pruned (location-based)
     analyze_pruned = ax.scatter([], [], c='lightcoral', label="Pruned (By Scanning)", marker='.', s=5)  # Light coral for pruned (scan-based)
-    analyze_nonpruned = ax.scatter([], [], c='lightgreen', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light green for non-pruned (scan-based)
+    analyze_nonpruned = ax.scatter([], [], c='lightgreen', label="Non-Pruned (By Scanning)", marker='.', s=2)  # Light green for non-pruned (scan-based)
     unknown = ax.scatter([], [], c='lightgray', label="Not Yet Processed", marker='.', s=5)  # Light gray for unknown chunks
 
     # Plot base locations as larger dots on the graph with unique colors
@@ -130,6 +130,9 @@ def parse_arguments():
     # Add the --keep-radius argument with a default value of 1, only applies to rule processing
     parser.add_argument("--keep-radius", type=int, default=1, metavar="N", help="Protect all chunks within N chunk steps of any non-prunable chunk (default: 1)")
 
+    # New flag for reading scan data from files
+    parser.add_argument("--read-scan-from-file", action="store_true", help="Read scan data from files instead of running the scan")
+
     return parser.parse_args()
 
 
@@ -189,9 +192,15 @@ def main():
     # Second stage: Pass the remaining chunks for regular scanning
     print(f"📍 Location-based pruning complete. {len(chunk_coords)} chunks remaining for regular scanning.")
     
-    # Proceed with scanning chunks based on the natural block rules (e.g., scan_chunks function)
-    print("🔄 Starting rule-based chunk scanning...")
-    scan_chunks(level, dim_id, chunk_coords, analyze_pruned, analyze_nonpruned, unknown, args)
+
+    # Check if we should read the chunks from files
+    if args.read_scan_from_file:
+        print("📂 Reading scan data from files...")
+        update_plot_from_file(chunk_coords, analyze_pruned, analyze_nonpruned, unknown)
+    else:
+        # Proceed with scanning chunks based on the natural block rules (e.g., scan_chunks function)
+        print("🔄 Starting rule-based chunk scanning...")
+        scan_chunks(level, dim_id, chunk_coords, analyze_pruned, analyze_nonpruned, unknown, args)
 
     # Save the world file now.
     level.save()
@@ -201,9 +210,15 @@ def main():
     elapsed = time.time() - start_time
     print(f"\n✅ Elapsed time: {elapsed:.2f} seconds")
 
+
+    plt.draw()  
+    plt.pause(20)  # Pause to update the plot
+
     # Prompt user to press Enter to keep the graph open
     input("⏸️ Press Enter to close the plot and exit...")
-    plt.close(fig)  # Close the plot window when user presses Enter
+    plt.close(fig)  # Close the plot window
+
+
 
     
 def location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned):
@@ -404,6 +419,60 @@ def scan_chunks(level, dim_id, chunk_coords, analyze_pruned, analyze_nonpruned, 
     print("\n📊 Scan complete!")
     print(f"🟢 Total pruned: {len(pruned_chunks)}")
     print(f"❌ Total non-pruned: {len(saved_chunks)}")
+
+def update_plot_from_file(remaining_chunks, analyze_pruned=None, analyze_nonpruned=None, unknown=None):
+    """
+    This function reads pruned and non-pruned chunk data from files, removes those chunks from the unknown list,
+    and updates the plot.
+    """
+    pruned_file = "scan_prune_chunks.txt"
+    saved_file = "scan_unpruned_chunks.txt"
+    
+    pruned_chunks = []
+    saved_chunks = []
+
+    try:
+        # Read pruned chunks
+        with open(pruned_file, "r") as prune_file:
+            pruned_chunks = [tuple(map(int, line.strip().split(','))) for line in prune_file]
+
+        # Read saved chunks (non-pruned)
+        with open(saved_file, "r") as saved_file:
+            saved_chunks = [tuple(map(int, line.strip().split(','))) for line in saved_file]
+
+        print(f"📊 Loaded {len(pruned_chunks)} pruned and {len(saved_chunks)} non-pruned chunks from files.")
+    except FileNotFoundError:
+        print(f"⚠️ Files not found. Please make sure '{pruned_file}' and '{saved_file}' exist.")
+        return [], []  # Return empty lists if files are not found
+
+    # Remove pruned and saved chunks from the unknown list
+    remaining_chunks = [chunk for chunk in remaining_chunks if chunk not in pruned_chunks and chunk not in saved_chunks]
+
+    # Convert chunk coordinates to block coordinates
+    pruned_blocks = [(cx * 16, cz * 16) for cx, cz in pruned_chunks]
+    saved_blocks = [(cx * 16, cz * 16) for cx, cz in saved_chunks]
+
+    # If remaining_chunks are in chunk coordinates, convert them to block coordinates
+    unknown_blocks = [(cx * 16, cz * 16) for cx, cz in remaining_chunks]
+
+    # Update the plot with the loaded chunk coordinates as block coordinates
+    if analyze_pruned is not None:
+        if( pruned_blocks):
+            analyze_pruned.set_offsets(pruned_blocks)
+
+    if analyze_nonpruned is not None:
+        if(saved_blocks):
+            analyze_nonpruned.set_offsets(saved_blocks)
+
+
+    # Redraw and pause to update the plot
+    plt.draw()
+    plt.pause(0.01)
+
+    print("\n📊 Scan complete!")
+    print(f"🟢 Total pruned: {len(pruned_chunks)}")
+    print(f"❌ Total non-pruned: {len(saved_chunks)}")
+
 
         
 if __name__ == "__main__":
