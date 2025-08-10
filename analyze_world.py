@@ -8,6 +8,10 @@ from collections import defaultdict
 import logging
 import matplotlib.pyplot as plt
 import time
+import matplotlib.lines as mlines
+import matplotlib.pyplot as plt
+import matplotlib.lines as mlines
+import numpy as np
 
 import location_rules
 from location_rules import make_location_decision  # Import the location decision function
@@ -18,8 +22,6 @@ DIMENSIONS = {
     "minecraft:the_nether": "Nether",
     "minecraft:the_end": "End"
 }
-
-import matplotlib.lines as mlines
 
 # Initialize real-time plot for coordinates
 def init_plot(chunk_coords, base_locations):
@@ -66,22 +68,23 @@ def init_plot(chunk_coords, base_locations):
     analyze_nonpruned = ax.scatter([], [], c='lightcoral', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light coral for non-pruned (scan-based)
     unknown = ax.scatter([], [], c='lightgray', label="Not Yet Processed", marker='.', s=5)  # Light gray for unknown chunks
 
-    # Plot base locations as larger dots on the graph
+    # Plot base locations as larger dots on the graph with unique colors
     location_handles = []  # For "Locations" section
     location_labels = []  # For "Locations" section
 
     for (name, location_info), status in base_locations.items():  # Unpack the correct format of base locations
-        location_type, location_data = location_info  # Extract location type and data
+        location_type, location_data, color = location_info  # Unpack the location info into type, data, and color
         
+        # Plot base locations as larger dots with unique colors
         if location_type == "rectangle":
             ((x1, z1), (x2, z2)) = location_data
-            loc_handle = ax.scatter([x1, x2], [z1, z2], c='blue', s=20)  # Rectangle (no *16)
+            loc_handle = ax.scatter([x1, x2], [z1, z2], c=color, s=20)  # Rectangle (no *16)
             location_handles.append(loc_handle)
             location_labels.append(f"{name}")  # Add to "Locations" section
         elif location_type == "circle":
             (center, radius) = location_data
             cx, cz = center
-            loc_handle = ax.scatter(cx, cz, c='orange', s=20)  # Circle (no *16)
+            loc_handle = ax.scatter(cx, cz, c=color, s=20)  # Circle (no *16)
             location_handles.append(loc_handle)
             location_labels.append(f"{name}")  # Add to "Locations" section
 
@@ -95,14 +98,12 @@ def init_plot(chunk_coords, base_locations):
     # Append "Locations" handles and labels to the legend, and include the dummy handles to separate the sections
     ax.legend(handles=[chunk_status_dummy] + handles + [location_dummy] + location_handles, 
               labels=[chunk_status_dummy.get_label()] + labels + [location_dummy.get_label()] + location_labels, 
-              loc="upper left", bbox_to_anchor=(1, 1), title="Legend", title_fontsize="large", fontsize="small")
+              loc="upper left", bbox_to_anchor=(1, 1), title="Chunk Status", title_fontsize="large", fontsize="small")
 
     # Adjust layout to remove extra whitespace
     plt.tight_layout()
 
     return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown
-
-
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Analyze chunk coordinates and pruneability.")
     parser.add_argument("world_path", help="Path to the Bedrock world folder")
