@@ -64,8 +64,8 @@ def init_plot(chunk_coords, base_locations):
     # Initialize scatter plots for pruned and non-pruned chunks (with no initial data)
     location_pruned = ax.scatter([], [], c='red', label="Pruned (By Location)", marker='.', s=5)  # Red for pruned (location-based)
     location_nonpruned = ax.scatter([], [], c='green', label="Non-Pruned (By Location)", marker='.', s=5)  # Green for non-pruned (location-based)
-    analyze_pruned = ax.scatter([], [], c='lightgreen', label="Pruned (By Scanning)", marker='.', s=5)  # Light green for pruned (scan-based)
-    analyze_nonpruned = ax.scatter([], [], c='lightcoral', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light coral for non-pruned (scan-based)
+    analyze_pruned = ax.scatter([], [], c='lightcoral', label="Pruned (By Scanning)", marker='.', s=5)  # Light coral for pruned (scan-based)
+    analyze_nonpruned = ax.scatter([], [], c='lightgreen', label="Non-Pruned (By Scanning)", marker='.', s=5)  # Light green for non-pruned (scan-based)
     unknown = ax.scatter([], [], c='lightgray', label="Not Yet Processed", marker='.', s=5)  # Light gray for unknown chunks
 
     # Plot base locations as larger dots on the graph with unique colors
@@ -382,9 +382,20 @@ def scan_chunks(level, dim_id, chunk_coords, analyze_pruned, analyze_nonpruned, 
                       f"❌ Non-Pruned: {saved_count} ({saved_percent:.1f}%)")
 
                 # Update the plot with the current pruned and non-pruned coordinates
-                analyze_pruned.set_offsets(pruned_chunks)  # Update pruned scatter plot
-                analyze_nonpruned.set_offsets(saved_chunks)  # Update non-pruned scatter plot
-                unknown.set_offsets(unknown_coords)  # Update unknown scatter plot
+                if pruned_chunks:
+                    analyze_pruned.set_offsets(pruned_chunks)  # Update pruned scatter plot
+                else:
+                    analyze_pruned.set_offsets(np.empty((0, 2)))  # Clear pruned scatter plot if empty
+                
+                if saved_chunks:
+                    analyze_nonpruned.set_offsets(saved_chunks)  # Update non-pruned scatter plot
+                else:
+                    analyze_nonpruned.set_offsets(np.empty((0, 2)))  # Clear non-pruned scatter plot if empty
+
+                if unknown_coords:
+                    unknown.set_offsets(unknown_coords)  # Update unknown scatter plot
+                else:
+                    unknown.set_offsets(np.empty((0, 2)))  # Clear the unknown scatter plot with a 2D empty array
 
                 # Redraw the figure and pause briefly
                 plt.draw()  
