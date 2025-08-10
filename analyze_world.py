@@ -104,6 +104,7 @@ def init_plot(chunk_coords, base_locations):
     plt.tight_layout()
 
     return fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown
+
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Analyze chunk coordinates and pruneability.")
     parser.add_argument("world_path", help="Path to the Bedrock world folder")
@@ -123,8 +124,11 @@ def parse_arguments():
     parser.add_argument("-dp", "--debug-pruneable", action="store_true", help="Show block info for the first pruneable chunk and pause")
     parser.add_argument("-dnp", "--debug-nonpruneable", action="store_true", help="Show block info for the first non-pruneable chunk and pause")
 
-    # Add the --keep-radius argument with a default value of 20
-    parser.add_argument("--keep-radius", type=int, default=1, metavar="N", help="Protect all chunks within N chunk steps of any non-prunable chunk (default: 20)")
+    # Flags for skipping location-based pruning and natural block scanning
+    parser.add_argument("--skip-location", action="store_true", help="Skip location-based pruning (e.g., base locations)")
+
+    # Add the --keep-radius argument with a default value of 1, only applies to rule processing
+    parser.add_argument("--keep-radius", type=int, default=1, metavar="N", help="Protect all chunks within N chunk steps of any non-prunable chunk (default: 1)")
 
     return parser.parse_args()
 
@@ -176,28 +180,18 @@ def main():
     # Initialize real-time plot
     fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown = init_plot(chunk_coords, location_rules.base_locations)
 
-    # Location-based pruning (no need to pass ax, only pass scatter plots)
-    chunk_coords = location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned)
+    # Skip location-based pruning if --skip-location is set
+    if not args.skip_location:
+        print("📍 Processing location-based pruning...")
+        # Location-based pruning (no need to pass ax, only pass scatter plots)
+        chunk_coords = location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned)
 
     # Second stage: Pass the remaining chunks for regular scanning
     print(f"📍 Location-based pruning complete. {len(chunk_coords)} chunks remaining for regular scanning.")
     
-
-    # Add all the remaining chunk_coords to the "Not Yet Processed" (unknown) scatter plot
-    remaining_x = [cx * 16 for cx, _ in chunk_coords]  # Convert chunk coordinates to block coordinates
-    remaining_z = [cz * 16 for _, cz in chunk_coords]
-    unknown.set_offsets(list(zip(remaining_x, remaining_z)))  # Update the unknown scatter plot with remaining chunks
-
-    # If limit is 0, don't limit the number of chunks, otherwise, apply the limit to the remaining chunks
-    if args.limit == 0:
-        limited = chunk_coords  # No limit on the chunks
-        print(f"🔍 Remaining chunks to process: {len(limited)} chunk(s) (no limit applied)...")
-    else:
-        limited = chunk_coords[:args.limit]  # Limit the chunks to the specified number
-        print(f"🔍 Remaining chunks to process: {len(limited)} chunk(s) (limited to {args.limit} chunks)...")
-
-    # Dont' run yet
-    #scan_chunks(level, dim_id, limited, args)
+    # Proceed with scanning chunks based on the natural block rules (e.g., scan_chunks function)
+    print("🔄 Starting rule-based chunk scanning...")
+    scan_chunks(level, dim_id, chunk_coords, analyze_pruned, analyze_nonpruned, unknown, args)
 
     # Save the world file now.
     level.save()
@@ -210,7 +204,6 @@ def main():
     # Prompt user to press Enter to keep the graph open
     input("⏸️ Press Enter to close the plot and exit...")
     plt.close(fig)  # Close the plot window when user presses Enter
-
 
     
 def location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned):
@@ -265,167 +258,208 @@ def location_based_pruning(level, dim_id, chunk_coords, location_pruned, locatio
     return remaining_chunks
 
 
+def is_chunk_blocks_whitelisted(chunk, whitelist):
+    """
+    Checks if all blocks in the chunk are whitelisted. Exits early if a non-whitelisted block is found.
+
+    Args:
+    - chunk: The chunk to check, expected to have a `blocks` attribute with a 3D grid of block names.
+    - whitelist: A set of whitelisted block names.
+
+    Returns:
+    - True if the chunk is fully whitelisted, False if it contains any non-whitelisted blocks.
+    """
+    blocks = chunk.blocks
+    palette = chunk.block_palette
+    # Iterate through all blocks in the chunk
+    for y in range(-64, 320):  # covers plenty above/below build limits
+        for x in range(16):  # Iterate over the width
+            for z in range(16):  # Iterate over the depth
+                idx = blocks[x, y, z]
+                block = palette[idx]
+                block_name = f"{block.namespace}:{block.base_name}"
+
+                # If the block is not in the whitelist, return False immediately
+                if block_name not in whitelist:
+                    return False
+    
+    # If no non-whitelisted block is found, return True
+    return True
+
+def is_chunk_entities_whitelisted(chunk, whitelist):
+    """
+    Checks if all entities in the chunk are whitelisted. Exits early if a non-whitelisted entity is found.
+
+    Args:
+    - chunk: The chunk to check, expected to have a `block_entities` attribute with entity data.
+    - whitelist: A set of whitelisted entity names.
+
+    Returns:
+    - True if the chunk is fully whitelisted, False if it contains any non-whitelisted entities.
+    """
+    # Iterate through all entities in the chunk
+    for block_entity in chunk.block_entities.values():
+        block_type = block_entity.base_name
+        ns = block_entity.namespace
+        full_name = f"{ns}:{block_type}"  # Concatenate namespace and block type
+        
+        # If the entity is not in the whitelist, return False immediately
+        if full_name not in whitelist:
+            return False
+    
+    # If no non-whitelisted entity is found, return True
+    return True
 
 
-
-def scan_chunks(level, dim_id, chunk_coords, args):
-
-
-    pruned_x = []
-    pruned_z = []
-    non_pruned_x = []
-    non_pruned_z = []
-    protected_x = []  # For protected chunks within the keep-radius
-    protected_z = []  # For protected chunks within the keep-radius
+def scan_chunks(level, dim_id, chunk_coords, analyze_pruned, analyze_nonpruned, unknown, args):
+    # Initialize lists and variables
+    pruned_chunks = []  # List to store pruned chunks as (X, Z) pairs
+    saved_chunks = []   # List to store saved chunks as (X, Z) pairs
     processed_count = 0
-    total_chunks = len(chunk_coords)
+    total_chunks = len(chunk_coords)  # Total number of chunks to process
 
-    pruned_chunks = []  # This is where pruned chunk coordinates will be stored
-    nonprunable_chunks = set()  # for keep-radius expansion
+    # Initialize the unknown scatter plot with all chunk coordinates
+    unknown_coords = [(cx * 16, cz * 16) for cx, cz in chunk_coords]  # Convert chunk coordinates to block coordinates
+    unknown.set_offsets(unknown_coords)  # Set the unknown chunk coordinates for plotting
+    plt.draw()  
+    plt.pause(0.01)  # Pause to update the plot
 
-    # Dictionary to count non-prunable blocks (incremented only once per chunk)
-    non_prune_block_counts = defaultdict(int)
+    # If limit is 0, don't limit the number of chunks, otherwise, apply the limit to the remaining chunks
+    limited = chunk_coords[:args.limit] if args.limit else chunk_coords
+    print(f"🔍 Remaining chunks to process: {len(limited)} chunk(s)")
 
-    for cx, cz in chunk_coords:
-        # Call the location decision function to determine pruning action
-        decision = make_location_decision(cx, cz)
-        
-        if decision == "prune":
-            # If the chunk is decided to be pruned, skip further processing
-            pruned_x.append(cx * 16)
-            pruned_z.append(cz * 16)
-            pruned_chunks.append((cx, cz))  # Store pruned chunks here
-            ax.scatter(cx * 16, cz * 16, c='red', marker='o', s=10)  # Red for pruned (dot)
-            continue  # Skip further processing for this chunk
-        
-        elif decision == "keep":
-            # If the chunk is decided to be kept, skip further processing
-            non_pruned_x.append(cx * 16)
-            non_pruned_z.append(cz * 16)
-            nonprunable_chunks.add((cx, cz))  # Add to non-prunable list
-            ax.scatter(cx * 16, cz * 16, c='green', marker='o', s=10)  # Green for keep (dot)
-            continue  # Skip further processing for this chunk
+    # Open the output files for appending (so we can add new data without overwriting)
+    with open("scan_prune_chunks.txt", "w") as prune_file, open("scan_unpruned_chunks.txt", "w") as saved_file:
+        # Iterate through all the chunks
+        for cx, cz in limited:
+            # Load the chunk
+            chunk = level.get_chunk(cx, cz, dimension=dim_id)
 
-        # If decision is "continue", proceed with regular scanning
-        chunk = level.get_chunk(cx, cz, dimension=dim_id)
-        blocks = chunk.blocks
-        palette = chunk.block_palette
+            # Check if the chunk is whitelisted based on both blocks and entities
+            if is_chunk_entities_whitelisted(chunk, OVERWORLD_NATURAL_BLOCKS) and is_chunk_blocks_whitelisted(chunk, OVERWORLD_NATURAL_BLOCKS):
+                # If both are whitelisted, add to pruned list
+                pruned_chunks.append((cx * 16, cz * 16))  # Store block coords directly
 
-        prune_blocks = set()
-        no_prune_blocks = set()
+                # Write the pruned chunk coordinates to the prune file and flush immediately
+                prune_file.write(f"{cx},{cz}\n")
+                prune_file.flush()  # Immediately write to disk
 
-        for y in range(-64, 320):  # covers plenty above/below build limits
-            for x in range(16):
-                for z in range(16):
-                    idx = blocks[x, y, z]
-                    block = palette[idx]
-                    full_name = f"{block.namespace}:{block.base_name}"
-                    if full_name in OVERWORLD_NATURAL_BLOCKS:
-                        prune_blocks.add(full_name)
-                    else:
-                        no_prune_blocks.add(full_name)
+                # Remove the chunk from the world
+                level.delete_chunk(cx, cz, dimension=dim_id)
 
-        # Scan all the entities in the chunk
-        for (bx, by, bz), block_entity in chunk.block_entities.items():
-            block_type = block_entity.base_name
-            ns = block_entity.namespace
-            full_name = f"{ns}:{block_type}"
+                # Remove the pruned chunk from the unknown list
+                if (cx * 16, cz * 16) in unknown_coords:
+                    unknown_coords.remove((cx * 16, cz * 16))
 
-            if full_name in OVERWORLD_NATURAL_BLOCKS:
-                prune_blocks.add(full_name)
             else:
-                no_prune_blocks.add(full_name)
+                # If either one is not whitelisted, add to saved list
+                saved_chunks.append((cx * 16, cz * 16))  # Store block coords directly
 
-        is_chunk_prunable = len(no_prune_blocks) == 0
+                # Write the saved chunk coordinates to the saved file and flush immediately
+                saved_file.write(f"{cx},{cz}\n")
+                saved_file.flush()  # Immediately write to disk
 
-        bx, bz = cx * 16, cz * 16
+                # Remove the non-pruned chunk from the unknown list
+                if (cx * 16, cz * 16) in unknown_coords:
+                    unknown_coords.remove((cx * 16, cz * 16))
 
-        if is_chunk_prunable:
-            pruned_x.append(bx)
-            pruned_z.append(bz)
-            pruned_chunks.append((cx, cz))  # Store pruned chunks here
-            if args.debug_pruneable:
-                print(f"🟢 DEBUG: Pruneable Chunk at ({cx}, {cz}) | Blocks ({bx}, {bz})")
-                for name in sorted(prune_blocks):
-                    print(f"  ✅ {name}")
-                input("⏸️ Press Enter to continue scanning...")
-            ax.scatter(bx, bz, c='red', marker='o', s=10)  # Red for pruned (dot)
-        else:
-            non_pruned_x.append(bx)
-            non_pruned_z.append(bz)
-            nonprunable_chunks.add((cx, cz))
-            if args.debug_nonpruneable:
-                print(f"❌ DEBUG: Non-Pruneable Chunk #{len(non_pruned_x)} at ({cx}, {cz}) | Blocks ({bx}, {bz})")
-                for name in sorted(prune_blocks):
-                    print(f"  ✅ {name}")
-                for name in sorted(no_prune_blocks):
-                    print(f"  ❌ {name}")
-                print(blocks)
-                input("⏸️ Press Enter to continue to next chunk...")
-            ax.scatter(bx, bz, c='green', marker='o', s=10)  # Green for non-pruned (dot)
+            # Increment the processed count
+            processed_count += 1
 
-        # Increment count for each block that prevented pruning
-        for block in no_prune_blocks:
-            non_prune_block_counts[block] += 1
+            # Print progress and update the plot every 100 chunks
+            if processed_count % 100 == 0 or processed_count == total_chunks:
+                percent = (processed_count / total_chunks) * 100
+                pruned_count = len(pruned_chunks)
+                saved_count = len(saved_chunks)
 
-        # Update plot every 100 chunks
-        processed_count += 1
-        if processed_count % 100 == 0 or processed_count == total_chunks:
-            update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, non_pruned_coords, ax)
-            percent = (processed_count / total_chunks) * 100
-            print(f"🔄 Scanned: {processed_count:,} / {total_chunks:,} ({percent:.1f}%) | "
-                  f"🟢 Pruned: {len(pruned_x)} | ❌ Non-Pruned: {len(non_pruned_x)}")
+                # Calculate percentages based on pruned vs saved chunks
+                total_processed = pruned_count + saved_count
+                pruned_percent = (pruned_count / total_processed) * 100 if total_processed > 0 else 0
+                saved_percent = 100 - pruned_percent  # Non-pruned percentage is the rest
 
-    # === Apply keep-radius expansion ===
-    keep_radius = max(0, int(getattr(args, "keep_radius", 0)))
-    protected = set(nonprunable_chunks)
-    if keep_radius > 0:
-        for (nx, nz) in list(nonprunable_chunks):
-            for dx in range(-keep_radius, keep_radius + 1):
-                for dz in range(-keep_radius, keep_radius + 1):
-                    protected.add((nx + dx, nz + dz))
-                    # Add protected chunks to the plot
-                    protected_x.append((nx + dx) * 16)
-                    protected_z.append((nz + dz) * 16)
+                print(f"🔄 Scanned: {processed_count:,} / {total_chunks:,} ({percent:.1f}%) | "
+                      f"🟢 Pruned: {pruned_count} ({pruned_percent:.1f}%) | "
+                      f"❌ Non-Pruned: {saved_count} ({saved_percent:.1f}%)")
 
-    final_prunable = [(cx, cz) for (cx, cz) in pruned_chunks if (cx, cz) not in protected]
+                # Update the plot with the current pruned and non-pruned coordinates
+                analyze_pruned.set_offsets(pruned_chunks)  # Update pruned scatter plot
+                analyze_nonpruned.set_offsets(saved_chunks)  # Update non-pruned scatter plot
+                unknown.set_offsets(unknown_coords)  # Update unknown scatter plot
+
+                # Redraw the figure and pause briefly
+                plt.draw()  
+                plt.pause(0.01)  # Pause to update the plot
 
     print("\n📊 Scan complete!")
-    print(f"🟢 Initially pruned: {len(pruned_x)}")
-    if keep_radius > 0:
-        trimmed = len(pruned_chunks) - len(final_prunable)
-        print(f"🛡️  Keep-radius {keep_radius}: protecting {trimmed} additional chunk(s).")
-    print(f"🧮 Final pruned after protection: {len(final_prunable)}")
-
-    # Update the plot with the expanded "protected" area
-    update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, non_pruned_coords, ax)
-    ax.scatter(protected_x, protected_z, c='lightblue', label="Protected", marker='o', s=10)  # Protected chunks
-    plt.draw()
-
-    # Automatically save the world without asking for confirmation
-    for cx, cz in final_prunable:
-        try:
-            level.delete_chunk(cx, cz, dimension=dim_id)
-        except Exception as e:
-            print(f"⚠️ Could not delete chunk ({cx}, {cz}): {e}")
-
-    try:
-        level.save()
-        print("💾 World saved with pruned chunks removed.")
-    except Exception as e:
-        print(f"❌ Error saving world: {e}")
-
-    # Sort the non-pruned block counts by frequency and print the result
-    sorted_non_prune_block_counts = sorted(non_prune_block_counts.items(), key=lambda x: x[1], reverse=True)
-    print("\n📋 Blocks preventing pruning (sorted by frequency):")
-    for block, count in sorted_non_prune_block_counts:
-        print(f"  {block}: {count}")
-    
+    print(f"🟢 Total pruned: {len(pruned_chunks)}")
+    print(f"❌ Total non-pruned: {len(saved_chunks)}")
 
 
 
 
 
+         
+
+
+    #     bx, bz = cx * 16, cz * 16
+
+    #     if is_chunk_prunable:
+    #         if args.debug_pruneable:
+    #             print(f"🟢 DEBUG: Pruneable Chunk at ({cx}, {cz}) | Blocks ({bx}, {bz})")
+    #             for name in sorted(prune_blocks):
+    #                 print(f"  ✅ {name}")
+    #             input("⏸️ Press Enter to continue scanning...")
+    #     else:
+    #         if args.debug_nonpruneable:
+    #             print(f"❌ DEBUG: Non-Pruneable Chunk #{len(non_pruned_x)} at ({cx}, {cz}) | Blocks ({bx}, {bz})")
+    #             for name in sorted(prune_blocks):
+    #                 print(f"  ✅ {name}")
+    #             for name in sorted(no_prune_blocks):
+    #                 print(f"  ❌ {name}")
+    #             print(blocks)
+    #             input("⏸️ Press Enter to continue to next chunk...")
+
+        
+
+    #     # # Update plot every 100 chunks
+    #     # processed_count += 1
+    #     # if processed_count % 100 == 0 or processed_count == total_chunks:
+    #     #     update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, non_pruned_coords, ax)
+    #     #     percent = (processed_count / total_chunks) * 100
+    #     #     print(f"🔄 Scanned: {processed_count:,} / {total_chunks:,} ({percent:.1f}%) | "
+    #     #           f"🟢 Pruned: {len(pruned_x)} | ❌ Non-Pruned: {len(non_pruned_x)}")
+
+    # # === Apply keep-radius expansion ===
+    # keep_radius = max(0, int(getattr(args, "keep_radius", 0)))
+    # protected = set(nonprunable_chunks)
+    # if keep_radius > 0:
+    #     for (nx, nz) in list(nonprunable_chunks):
+    #         for dx in range(-keep_radius, keep_radius + 1):
+    #             for dz in range(-keep_radius, keep_radius + 1):
+    #                 protected.add((nx + dx, nz + dz))
+    #                 # Add protected chunks to the plot
+    #                 protected_x.append((nx + dx) * 16)
+    #                 protected_z.append((nz + dz) * 16)
+
+    # final_prunable = [(cx, cz) for (cx, cz) in pruned_chunks if (cx, cz) not in protected]
+
+    # print("\n📊 Scan complete!")
+    # print(f"🟢 Initially pruned: {len(pruned_x)}")
+    # if keep_radius > 0:
+    #     trimmed = len(pruned_chunks) - len(final_prunable)
+    #     print(f"🛡️  Keep-radius {keep_radius}: protecting {trimmed} additional chunk(s).")
+    # print(f"🧮 Final pruned after protection: {len(final_prunable)}")
+
+    # # # Update the plot with the expanded "protected" area
+    # # update_plot(pruned_x, pruned_z, non_pruned_x, non_pruned_z, pruned_coords, non_pruned_coords, ax)
+    # # ax.scatter(protected_x, protected_z, c='lightblue', label="Protected", marker='o', s=10)  # Protected chunks
+    # # plt.draw()
+
+    # # Sort the non-pruned block counts by frequency and print the result
+    # sorted_non_prune_block_counts = sorted(non_prune_block_counts.items(), key=lambda x: x[1], reverse=True)
+    # print("\n📋 Blocks preventing pruning (sorted by frequency):")
+    # for block, count in sorted_non_prune_block_counts:
+    #     print(f"  {block}: {count}")
 
 
 if __name__ == "__main__":

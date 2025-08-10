@@ -1,6 +1,6 @@
 # block_definitions.py
 
-OVERWORLD_NATURAL_BLOCKS = {
+OVERWORLD_NATURAL_BLOCKS = set([
     # --- Stone types ---
     "universal_minecraft:stone", "universal_minecraft:deepslate",
     "universal_minecraft:granite", "universal_minecraft:andesite", "universal_minecraft:diorite",
@@ -103,6 +103,7 @@ OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:red_sand",  # Red sand found in deserts
     "universal_minecraft:mangrove_roots",  # Roots of mangrove trees
     "universal_minecraft:muddy_mangrove_roots",  # Muddy roots found in mangrove biomes
+    "universal_minecraft:mud",  # Muddy roots found in mangrove biomes
     "universal_minecraft:mangrove_propagule",  # Mangrove sapling
     "universal_minecraft:sculk_shrieker",  # Sculk shrieker used for sculk mechanics
     "universal_minecraft:cactus",  # Cactus found in desert biomes
@@ -118,6 +119,10 @@ OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:pink_petals",  # Petals found in various biomes
     "universal_minecraft:prismarine",  # Prismarine block found underwater
     "universal_minecraft:prismarine_bricks",  # Prismarine bricks found underwater
+    "universal_minecraft:dark_prismarine", # Dark prismarine found underwater
+    "universal_minecraft:sponge", # Sponge block found underwater
+    "universal_minecraft:sea_lantern:", # Sea lantern found underwater
+    "universal_minecraft:gold_block", # Gold block used in crafting and decoration
     "universal_minecraft:bee_nest",  # Bee nest block found in forest biomes
     "universal_minecraft:beehive",  # Beehive block used for beekeeping
     "universal_minecraft:suspicious_sand",  # Suspicious sand found in desert temples
@@ -128,5 +133,12 @@ OVERWORLD_NATURAL_BLOCKS = {
     "universal_minecraft:mud_bricks",  # Mud bricks found in certain biomes
     "universal_minecraft:coal_block",  # Coal block used in crafting and mining
     "universal_minecraft:pumpkin_stem",  # Pumpkin stem found in farms
-    "universal_minecraft:red_sandstone"  # Red sandstone found in desert biomes
-}
+    "universal_minecraft:red_sandstone",  # Red sandstone found in desert biomes
+
+    # usually not player placed.
+    "universal_minecraft:bone_block",
+
+    # not natural blocks: but definately not player placed
+    "universal_minecraft:spawner"
+
+])

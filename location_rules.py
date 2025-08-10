@@ -4,22 +4,23 @@ import math
 # Format: { (name, (type, data)): "keep" or "prune" }
 # type = "rectangle" or "circle", data = (coordinates for rectangle or center and radius for circle)
 base_locations = {
-    ("BLUE Base",   ("circle",    ((-290, 4400), 800), 'blue')): "keep",             # BLU Base at (-290, -4400) with 500 radius and color blue
-    ("Middle Town", ("circle",    ((-290, 4900), 800), 'mediumvioletred')): "keep",  # Middle Town at (-290, 4900) with 500 radius and color green
-    ("PURPLE Base", ("circle",    ((-290, 5400), 800), 'purple')): "keep",           # PURPLE Base at (-290, 5400) with 500 radius and color purple
+    ("BLUE Base",   ("circle",    ((290, -4400), 800), 'blue')): "keep",             # BLU Base at (-290, -4400) with 500 radius and color blue
+    ("Middle Town", ("circle",    ((290, -4900), 800), 'mediumvioletred')): "keep",  # Middle Town at (-290, 4900) with 500 radius and color green
+    ("PURPLE Base", ("circle",    ((290, -5400), 800), 'purple')): "keep",           # PURPLE Base at (-290, 5400) with 500 radius and color purple
 
     ("Gesh's Base", ("rectangle", ((8900, 2600), (8550, 2100)), 'orange')): "keep",     # Example rectangular base with color red
     ("Gesh's Base", ("circle",    ((8800, 2200), 300), 'orange')): "keep",             # GeshGiezel's Base at (8800, 2200) with 300 radius and color darkred
-    ("Rose Base",   ("circle",    ((3495, -3275), 300), 'darkgreen')): "keep",        # Rose Base at (3495, -3275) with 300 radius and color darkgreen
-    ("Poppie's Base", ("circle",    ((-1100, -700), 300), 'turquoise')): "keep",     # Bizzie (Poppie)'s Base at (-1100, -700) with 300 radius and color turquoise
-    ("Hiteshi's Base", ("circle",    ((505, 315), 300), 'chartreuse')): "keep",       # Hiteshi's Base at (505, 315) with 300 radius and color chartreuse
-    ("Bomberbird's Base", ("circle",    ((1650, 100), 300), 'limegreen')): "keep",    # Bomberbird248's Base at (1650, 100) with 300 radius and color limegreen
-    ("How2Fall's Base", ("circle",    ((-1520, 1420), 300), 'gold')): "keep",         # How2Fall's Base (Andereiriby & How2Fly) at (-1520, 1420) with 300 radius and color gold
-    ("Shmoops & Dara's Base", ("circle",    ((360, 820), 300), 'orchid')): "keep",   # ☆ & Dara's Base at (360, 820) with 300 radius and color orchid
+    ("Rose Base",   ("circle",    ((3495, -3275), 1000), 'darkgreen')): "keep",        # Rose Base at (3495, -3275) with 300 radius and color darkgreen
+    ("Poppie's Base", ("circle",    ((-1100, -700), 1000), 'turquoise')): "keep",     # Bizzie (Poppie)'s Base at (-1100, -700) with 300 radius and color turquoise
+    ("Hiteshi's Base", ("circle",    ((505, 315), 1000), 'chartreuse')): "keep",       # Hiteshi's Base at (505, 315) with 300 radius and color chartreuse
+    ("Bomberbird's Base", ("circle",    ((1650, 100), 1000), 'limegreen')): "keep",    # Bomberbird248's Base at (1650, 100) with 300 radius and color limegreen
+    ("How2Fall's Base", ("circle",    ((-1520, 1420), 1000), 'gold')): "keep",         # How2Fall's Base (Andereiriby & How2Fly) at (-1520, 1420) with 300 radius and color gold
+    ("Shmoops & Dara's Base", ("circle",    ((360, 820), 1000), 'orchid')): "keep",   # ☆ & Dara's Base at (360, 820) with 300 radius and color orchid
 
-    ("Neko's Base", ("circle",    ((-400, -2350), 300), 'slategray')): "keep",       # Neko ko's Base at (-400, -2350) with 300 radius and color slategray
-    ("Warfburger's Base", ("circle",    ((330, -840), 300), 'indigo')): "keep",      # Warfburger's Base at (330, -840) with 300 radius and color indigo
-    ("Trelly's Base", ("circle",    ((-1340, 450), 300), 'teal')): "keep",           # Trelly's Base at (-1340, 450) with 300 radius and color teal
+    ("Neko's Base", ("circle",    ((-400, -2350), 1000), 'slategray')): "keep",       # Neko ko's Base at (-400, -2350) with 300 radius and color slategray
+    ("Warfburger's Base", ("circle",    ((330, -840), 1000), 'indigo')): "keep",      # Warfburger's Base at (330, -840) with 300 radius and color indigo
+    ("Trelly's Base", ("circle",    ((-1340, 450), 1000), 'teal')): "keep",           # Trelly's Base at (-1340, 450) with 300 radius and color teal
+    ("Cozy Base", ("circle",    ((54, -5090), 1000), 'crimson')): "keep",           # Trelly's Base at (-1340, 450) with 300 radius and color teal
 
     # New Locations for shops and spawn
     ("Shops", ("circle", ((275, 350), 300), 'lightgreen')): "keep",  # Shops at (275, 350) with 300 radius and lightgreen color
@@ -27,7 +28,9 @@ base_locations = {
     ("Gesh Trial Chamber Farm", ("circle", ((9480, 1871), 300), 'brown')): "keep",          # Spawn at (5, 22) with 300 radius and cyan color
 
     # Mushroom Island
-    ("Mushroom Island", ("circle", ((16600, -6000), 1000), 'hotpink')): "keep",  # Mushroom Island at (-6000, -6000) with 1000 radius and brown color
+    ("Mushroom Island", ("circle", ((16600, -5200), 2000), 'hotpink')): "process",  # Mushroom Island at (-6000, -6000) with 1000 radius and brown color
+    ("Mushroom Island", ("circle", ((1728, 6552), 300), 'plum')): "keep",  # Mushroom Island at (-6000, -6000) with 1000 radius and brown color
+    ("Poppie Frog Farm", ("circle", ((-4032, 10236), 300), 'gold')): "keep",  # Mushroom Island at (-6000, -6000) with 1000 radius and brown color
     # Add more base locations here as needed
 }
 
