@@ -24,13 +24,15 @@ base_locations = {
     # New Locations for shops and spawn
     ("Shops", ("circle", ((275, 350), 300), 'lightgreen')): "keep",  # Shops at (275, 350) with 300 radius and lightgreen color
     ("Spawn", ("circle", ((5, 22), 300), 'cyan')): "keep",          # Spawn at (5, 22) with 300 radius and cyan color
-    ("Gesh Trial Chamber Farm", ("circle", ((9480, 1871), 300), 'hotpink')): "keep",          # Spawn at (5, 22) with 300 radius and cyan color
+    ("Gesh Trial Chamber Farm", ("circle", ((9480, 1871), 300), 'brown')): "keep",          # Spawn at (5, 22) with 300 radius and cyan color
 
+    # Mushroom Island
+    ("Mushroom Island", ("circle", ((16600, -6000), 1000), 'hotpink')): "keep",  # Mushroom Island at (-6000, -6000) with 1000 radius and brown color
     # Add more base locations here as needed
 }
 
 # predefined_colors = [
-#     'darkblue', 'darkorange', 'darkviolet', 'forestgreen', 'saddlebrown', 'hotpink', 
+#     'darkblue', 'darkorange', 'darkviolet', 'forestgreen', 'saddlebrown', '', 
 #     'gold', 'turquoise', 'darkred', 'darkgray', 'indigo', 'crimson', 'springgreen', 
 #     'deepskyblue', 'mediumvioletred', 'lightseagreen', 'slateblue', 'orchid', 
 #     'plum', 'limegreen', 'teal'
