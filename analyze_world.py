@@ -130,8 +130,12 @@ def parse_arguments():
     # Add the --keep-radius argument with a default value of 1, only applies to rule processing
     parser.add_argument("--keep-radius", type=int, default=1, metavar="N", help="Protect all chunks within N chunk steps of any non-prunable chunk (default: 1)")
 
-    # New flag for reading scan data from files
-    parser.add_argument("--read-scan-from-file", action="store_true", help="Read scan data from files instead of running the scan")
+    # --- NEW: scan-mode flags (mutually exclusive) ---
+    scan_mode = parser.add_mutually_exclusive_group()
+    scan_mode.add_argument("--read-scan-from-file", action="store_true",
+                           help="Read scan data from files instead of scanning")
+    scan_mode.add_argument("--skip-scan", action="store_true",
+                           help="Skip scanning entirely (no file read, no scan)")
 
     return parser.parse_args()
 
@@ -193,12 +197,20 @@ def main():
     print(f"📍 Location-based pruning complete. {len(chunk_coords)} chunks remaining for regular scanning.")
     
 
-    # Check if we should read the chunks from files
-    if args.read_scan_from_file:
+    # --- Scan phase selection ---
+    if args.skip_scan:
+        print("⏭️ Skipping scan phase entirely (no file read, no scanning).")
+        # Populate 'unknown' plot with all remaining chunks
+        unknown_coords = [(cx * 16, cz * 16) for cx, cz in chunk_coords]
+        unknown.set_offsets(unknown_coords)
+        plt.draw()
+        plt.pause(0.01)
+
+    elif args.read_scan_from_file:
         print("📂 Reading scan data from files...")
         update_plot_from_file(chunk_coords, analyze_pruned, analyze_nonpruned, unknown)
+
     else:
-        # Proceed with scanning chunks based on the natural block rules (e.g., scan_chunks function)
         print("🔄 Starting rule-based chunk scanning...")
         scan_chunks(level, dim_id, chunk_coords, analyze_pruned, analyze_nonpruned, unknown, args)
 
@@ -209,7 +221,6 @@ def main():
     # Stop the timer and print elapsed time
     elapsed = time.time() - start_time
     print(f"\n✅ Elapsed time: {elapsed:.2f} seconds")
-
 
     plt.draw()  
     plt.pause(20)  # Pause to update the plot
