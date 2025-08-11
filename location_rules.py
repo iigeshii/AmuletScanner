@@ -1,100 +1,108 @@
 import math
 
-# Base locations with both boxes (rectangles) and circles
-# Format: { (name, (type, data)): "keep" or "prune" }
-# type = "rectangle" or "circle", data = (coordinates for rectangle or center and radius for circle)
-base_locations = {
-    ("BLUE Base",   ("circle",    ((290, -4400), 800), 'blue')): "keep",             # BLU Base at (-290, -4400) with 500 radius and color blue
-    ("Middle Town", ("circle",    ((290, -4900), 800), 'mediumvioletred')): "keep",  # Middle Town at (-290, 4900) with 500 radius and color green
-    ("PURPLE Base", ("circle",    ((290, -5400), 800), 'purple')): "keep",           # PURPLE Base at (-290, 5400) with 500 radius and color purple
+# ---- Per-dimension base locations ----
+# Use block coordinates native to each dimension.
+BASE_LOCATIONS = {
+    "minecraft:overworld": {
+        ("BLUE Base",   ("circle",    ((290, -4400), 800), 'blue')): "keep",
+        ("Middle Town", ("circle",    ((290, -4900), 800), 'mediumvioletred')): "keep",
+        ("PURPLE Base", ("circle",    ((290, -5400), 800), 'purple')): "keep",
 
-    ("Gesh's Base", ("rectangle", ((8900, 2600), (8550, 2100)), 'orange')): "keep",     # Example rectangular base with color red
-    ("Gesh's Base", ("circle",    ((8800, 2200), 300), 'orange')): "keep",             # GeshGiezel's Base at (8800, 2200) with 300 radius and color darkred
-    ("Rose Base",   ("circle",    ((3492, -3327), 1000), 'darkgreen')): "keep",        # Rose Base updated coordinates
-    ("Poppie's Base", ("circle",    ((-1100, -700), 1000), 'turquoise')): "keep",     # Bizzie (Poppie)'s Base
-    ("Hiteshi's Base", ("circle",    ((505, 315), 1000), 'chartreuse')): "keep",       # Hiteshi's Base
-    ("Bomberbird's Base", ("circle",    ((1650, 100), 1000), 'limegreen')): "keep",    # Bomberbird248's Base
-    ("How2Fall's Base", ("circle",    ((-1520, 1420), 1000), 'gold')): "keep",         # How2Fall's Base
-    ("Shmoops & Dara's Base", ("circle",    ((360, 820), 1000), 'orchid')): "keep",   # ☆ & Dara's Base
+        ("Gesh's Base", ("rectangle", ((8900, 2600), (8550, 2100)), 'orange')): "keep",
+        ("Gesh's Base", ("circle",    ((8800, 2200), 300), 'orange')): "keep",
+        ("Rose Base",   ("circle",    ((3492, -3327), 1000), 'darkgreen')): "keep",
+        ("Poppie's Base", ("circle",  ((-1100, -700), 1000), 'turquoise')): "keep",
+        ("Hiteshi's Base", ("circle", ((505, 315), 1000), 'chartreuse')): "keep",
+        ("Bomberbird's Base", ("circle", ((1650, 100), 1000), 'limegreen')): "keep",
+        ("How2Fall's Base", ("circle", ((-1520, 1420), 1000), 'gold')): "keep",
+        ("Shmoops & Dara's Base", ("circle", ((360, 820), 1000), 'orchid')): "keep",
+        ("Neko's Base", ("circle",    ((-400, -2350), 1000), 'slategray')): "keep",
+        ("Warfburger's Base", ("circle", ((330, -840), 1000), 'indigo')): "keep",
+        ("Trelly's Base", ("circle",   ((-1340, 450), 1000), 'teal')): "keep",
+        ("Cozy Base", ("circle",       ((54, -5090), 1000), 'crimson')): "keep",
+        ("Neon Base", ("circle",       ((-2993, -2463), 1000), 'deeppink')): "keep",
 
-    ("Neko's Base", ("circle",    ((-400, -2350), 1000), 'slategray')): "keep",       # Neko ko's Base
-    ("Warfburger's Base", ("circle",    ((330, -840), 1000), 'indigo')): "keep",      # Warfburger's Base
-    ("Trelly's Base", ("circle",    ((-1340, 450), 1000), 'teal')): "keep",           # Trelly's Base
-    ("Cozy Base", ("circle",    ((54, -5090), 1000), 'crimson')): "keep",             # Cozy Base
-    ("Neon Base", ("circle",    ((-2993, -2463), 1000), 'deeppink')): "keep",         # Neon Base
+        ("Shops", ("circle", ((275, 350), 300), 'lightgreen')): "keep",
+        ("Spawn", ("circle", ((5, 22), 300), 'cyan')): "keep",
+        ("Gesh Trial Chamber Farm", ("circle", ((9480, 1871), 300), 'brown')): "keep",
 
-    # New Locations for shops and spawn
-    ("Shops", ("circle", ((275, 350), 300), 'lightgreen')): "keep",  
-    ("Spawn", ("circle", ((5, 22), 300), 'cyan')): "keep",          
-    ("Gesh Trial Chamber Farm", ("circle", ((9480, 1871), 300), 'brown')): "keep",          
+        ("Mushroom Island", ("circle", ((16600, -5200), 2000), 'hotpink')): "process",
+        ("Mushroom Island", ("circle", ((1728, 6552), 300), 'plum')): "keep",
+        ("Poppie Frog Farm", ("circle", ((-4032, 10236), 300), 'gold')): "keep",
+    },
 
-    # Mushroom Island
-    ("Mushroom Island", ("circle", ((16600, -5200), 2000), 'hotpink')): "process",  
-    ("Mushroom Island", ("circle", ((1728, 6552), 300), 'plum')): "keep",  
-    ("Poppie Frog Farm", ("circle", ((-4032, 10236), 300), 'gold')): "keep",  
-    # Add more base locations here as needed
+    # Fill with Nether block coords (NOT 1:8’d overworld coords;
+    # measure in the Nether directly). Add as needed:
+    "minecraft:the_nether": {
+        ("Gesh Portal",       ("circle", ((1097,  282), 128), 'orange')): "keep",
+        ("Central Hub",       ("circle", ((   0,   32), 128), 'cyan')): "keep",
+        ("Dragon Portal",     ("circle", ((  33,  -15), 128), 'violet')): "keep",
+        ("Bank Portal",       ("circle", ((  36,  -55), 128), 'gold')): "keep",
+        ("Blue Team Portal",  ("circle", ((  36, -549), 128), 'blue')): "keep",
+        ("Middle Town Portal",("circle", ((  36, -612), 128), 'mediumvioletred')): "keep",
+        ("Purple Team Portal",("circle", ((  37, -674), 128), 'purple')): "keep",
+        ("Mushroom Island Portal", ("circle", ((2039, -626), 128), 'hotpink')): "keep",
+        ("Hitesh Wither Farm",     ("circle", ((-1000, -4200), 128), 'chartreuse')): "keep",
+        ("Poppie Frog Farm",       ("circle", (( -503,  1274), 128), 'gold')): "keep",
+    },
+    "minecraft:the_end": {
+        # Example:
+        # ("Spawn Island", ("circle", ((0, 0), 400), 'violet')): "keep",
+    },
 }
 
+# ---- Per-dimension thresholds (in BLOCKS) ----
+PRUNE_THRESHOLD = {
+    "minecraft:overworld": 8000,
+    "minecraft:the_nether": 8000,   # tweak to taste
+    "minecraft:the_end": 12000,     # tweak to taste
+}
+KEEP_THRESHOLD = {
+    "minecraft:overworld": 5000,
+    "minecraft:the_nether": 5000,
+    "minecraft:the_end": 5000,
+}
 
-# predefined_colors = [
-#     'darkblue', 'darkorange', 'darkviolet', 'forestgreen', 'saddlebrown', '', 
-#     'gold', 'turquoise', 'darkred', 'darkgray', 'indigo', 'crimson', 'springgreen', 
-#     'deepskyblue', 'mediumvioletred', 'lightseagreen', 'slateblue', 'orchid', 
-#     'plum', 'limegreen', 'teal'
-# ]
+def get_base_locations(dim_id: str):
+    return BASE_LOCATIONS.get(dim_id, {})
 
-# Constants for pruning decision thresholds
-PRUNE_THRESHOLD = 8000  # Prune chunks farther than this distance in blocks
-KEEP_THRESHOLD = 5000  # Keep chunks closer than this distance in blocks
-
-def make_location_decision(cx, cz):
+def make_location_decision(cx: int, cz: int, dim_id: str):
     """
-    Decides whether to prune, keep, or continue scanning based on location rules.
-    This function first checks if the chunk is inside a base location (either rectangle or circle)
-    before applying the distance-based rule.
-
-    Parameters:
-        cx (int): The X coordinate of the chunk.
-        cz (int): The Z coordinate of the chunk.
-
-    Returns:
-        str: One of "prune" or "keep" to control the chunk processing.
+    Decide whether to prune, keep, or continue scanning based on *dimension-specific* location rules.
+    cx, cz are chunk coords in the current dimension.
     """
-    # Convert base location coordinates (in block coordinates) to chunk coordinates
+    base_locations = get_base_locations(dim_id)
+    keep_thr_blocks = KEEP_THRESHOLD.get(dim_id, 5000)
+    prune_thr_blocks = PRUNE_THRESHOLD.get(dim_id, 8000)
+
+    # chunk <-> block helpers
     def block_to_chunk(x, z):
         return (x // 16, z // 16)
 
-    # Check if the chunk is inside one of the base location boxes or circles
-    for (name, location_info), status in base_locations.items():  # Correct unpacking of base_locations items
-        location_type, location_data, color = location_info  # Extract location type, data, and color
-        
+    # 1) Check explicit keep/prune zones (rectangles/circles)
+    for (name, location_info), status in base_locations.items():
+        location_type, location_data, color = location_info
+
         if location_type == "rectangle":
             ((x1, z1), (x2, z2)) = location_data
-            # Convert block coordinates to chunk coordinates
-            chunk_x1, chunk_z1 = block_to_chunk(x1, z1)
-            chunk_x2, chunk_z2 = block_to_chunk(x2, z2)
+            cx1, cz1 = block_to_chunk(x1, z1)
+            cx2, cz2 = block_to_chunk(x2, z2)
+            if min(cx1, cx2) <= cx <= max(cx1, cx2) and min(cz1, cz2) <= cz <= max(cz1, cz2):
+                return status  # "keep" / "prune" / "process"
 
-            # Check if the chunk is inside the rectangular box
-            if min(chunk_x1, chunk_x2) <= cx <= max(chunk_x1, chunk_x2) and min(chunk_z1, chunk_z2) <= cz <= max(chunk_z1, chunk_z2):
-                return status  # Return "keep" or "prune"
         elif location_type == "circle":
             (center, radius) = location_data
-            (cx_center, cz_center) = block_to_chunk(*center)  # Convert center to chunk coordinates
-            distance = math.sqrt((cx - cx_center)**2 + (cz - cz_center)**2)
-            # Check if the chunk is within the circle
-            if distance <= radius / 16:  # Convert radius to chunks (divide by 16)
-                return status  # Return "keep" or "prune"
+            cxc, czc = block_to_chunk(*center)
+            dist_chunks = math.sqrt((cx - cxc) ** 2 + (cz - czc) ** 2)
+            if dist_chunks <= radius / 16:
+                return status
 
-    # If not inside any base location, apply distance-based rule
-    distance = math.sqrt(cx**2 + cz**2)
-
-    # Prune chunks that are farther than the PRUNE_THRESHOLD (in blocks)
-    if distance > PRUNE_THRESHOLD / 16:
+    # 2) Distance-based fallback (per-dimension thresholds)
+    dist_chunks = math.sqrt(cx ** 2 + cz ** 2)
+    if dist_chunks > (prune_thr_blocks / 16):
         return "prune"
-    
-    # Keep chunks within the KEEP_THRESHOLD (in blocks)
-    elif distance <= KEEP_THRESHOLD / 16:
+    elif dist_chunks <= (keep_thr_blocks / 16):
         return "keep"
-    
-    # For chunks in between, continue processing (implicitly)
-    return None  # No explicit "continue" needed; simply no decision to prune or keep
+
+    # 3) In-between: let the rules/scan decide
+    return None

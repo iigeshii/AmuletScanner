@@ -24,7 +24,7 @@ DIMENSIONS = {
 }
 
 # Initialize real-time plot for coordinates
-def init_plot(chunk_coords, base_locations):
+def init_plot(chunk_coords, base_locations, dim_id=None):
     plt.ion()  # Turn on interactive mode
     
     # Get the 4 corners of the chunk coordinates (min/max X and Z)
@@ -54,7 +54,13 @@ def init_plot(chunk_coords, base_locations):
     ax.set_aspect('equal', adjustable='box')
 
     # Set the plot title and labels
-    ax.set_title("Pruned vs Non-Pruned Chunk Coordinates")
+    dim_label = DIMENSIONS.get(dim_id, "")
+    title = "Pruned vs Non-Pruned Chunk Coordinates"
+    if dim_label:
+        title = f"{title} — {dim_label}"
+
+
+    ax.set_title(title)
     ax.set_xlabel("X -->")
     ax.set_ylabel("<-- Z")
 
@@ -185,13 +191,15 @@ def main():
     chunk_coords.sort(key=lambda c: (c[0] - center[0])**2 + (c[1] - center[1])**2, reverse=sort_reverse)
 
     # Initialize real-time plot
-    fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown = init_plot(chunk_coords, location_rules.base_locations)
+    fig, ax, location_pruned, location_nonpruned, analyze_pruned, analyze_nonpruned, unknown = \
+    init_plot(chunk_coords, location_rules.get_base_locations(dim_id), dim_id)
 
     # Skip location-based pruning if --skip-location is set
     if not args.skip_location:
         print("📍 Processing location-based pruning...")
         # Location-based pruning (no need to pass ax, only pass scatter plots)
         chunk_coords = location_based_pruning(level, dim_id, chunk_coords, location_pruned, location_nonpruned)
+        
 
     # Second stage: Pass the remaining chunks for regular scanning
     print(f"📍 Location-based pruning complete. {len(chunk_coords)} chunks remaining for regular scanning.")
@@ -202,7 +210,10 @@ def main():
         print("⏭️ Skipping scan phase entirely (no file read, no scanning).")
         # Populate 'unknown' plot with all remaining chunks
         unknown_coords = [(cx * 16, cz * 16) for cx, cz in chunk_coords]
-        unknown.set_offsets(unknown_coords)
+        if unknown_coords:
+            unknown.set_offsets(unknown_coords)
+        else:
+            unknown.set_offsets(np.empty((0, 2)))  # empty but valid shape
         plt.draw()
         plt.pause(0.01)
 
@@ -247,7 +258,7 @@ def location_based_pruning(level, dim_id, chunk_coords, location_pruned, locatio
 
     for cx, cz in chunk_coords:  # Iterate over the list
         # Call the location decision function to determine pruning action
-        decision = make_location_decision(cx, cz)
+        decision = make_location_decision(cx, cz, dim_id)  # <-- pass dim_id
 
         if decision == "prune":
             # If the chunk is decided to be pruned, add it to the pruned list
@@ -276,9 +287,17 @@ def location_based_pruning(level, dim_id, chunk_coords, location_pruned, locatio
     # Print the counts of pruned and unpruned chunks
     print(f"📍 Location-based pruning complete. {pruned_count} chunks pruned, {unpruned_count} chunks kept.")
     
-    # Once all chunks are processed, update the scatter plots
-    location_pruned.set_offsets(list(zip(pruned_x, pruned_z)))  # Update pruned scatter plot
-    location_nonpruned.set_offsets(list(zip(non_pruned_x, non_pruned_z)))  # Update non-pruned scatter plot
+    # After computing pruned_x/pruned_z and non_pruned_x/non_pruned_z:
+
+    if pruned_x:  # has points
+        location_pruned.set_offsets(list(zip(pruned_x, pruned_z)))
+    else:         # empty series
+        location_pruned.set_offsets(np.empty((0, 2)))
+
+    if non_pruned_x:
+        location_nonpruned.set_offsets(list(zip(non_pruned_x, non_pruned_z)))
+    else:
+        location_nonpruned.set_offsets(np.empty((0, 2)))
 
     # Return the updated list of chunks that will be processed further
     return remaining_chunks
