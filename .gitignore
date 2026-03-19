@@ -1,0 +1,5 @@
+WorldFile/*
+__pycache__/*
+scan_prune_chunks.txt
+scan_unpruned_chunks.txt
+log
