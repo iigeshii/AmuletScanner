@@ -32,14 +32,82 @@ Safely reduce world size while preserving important builds.
 ## 🛠️ Requirements
 
 - Python 3.9+
-- amulet-core
 - matplotlib
 - numpy
+- amulet-core (requires build tools on Windows)
 
-Install:
+---
 
-```bash
-pip install amulet-core matplotlib numpy
+## ⚙️ Windows Setup (Amulet-Core)
+
+### 1. Install MSVC Build Tools
+
+Download:
+https://visualstudio.microsoft.com/visual-cpp-build-tools/
+
+Select:
+- ✅ C++ build tools
+- ✅ Windows 10 SDK
+- ✅ CMake tools for Windows
+
+---
+
+### 2. Open Developer Command Prompt
+
+Use:
+```
+x64 Native Tools Command Prompt for VS 2022
+```
+
+OR run:
+```
+"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars32.bat"
+```
+
+---
+
+### 3. Create Virtual Environment (Recommended)
+
+```
+python -m venv amulet_env
+amulet_env\Scripts\activate
+```
+
+---
+
+### 4. Install NumPy First
+
+```
+pip install numpy==1.26.4
+python -m pip install --upgrade pip
+```
+
+---
+
+### 5. Install Amulet
+
+```
+pip install amulet-core
+```
+
+---
+
+### 6. Test Installation
+
+Create `check_chunks.py`:
+
+```python
+from amulet.api.level import load_level
+
+world = load_level("path/to/your/bedrock/world")
+print("Overworld chunks:", len(list(world.dimensions[0].all_chunk_coords())))
+world.close()
+```
+
+Run:
+
+```
+python check_chunks.py
 ```
 
 ---
@@ -48,13 +116,13 @@ pip install amulet-core matplotlib numpy
 
 ### Basic
 
-```bash
+```
 python analyze_world.py <world_path>
 ```
 
 Example:
 
-```bash
+```
 python analyze_world.py "C:\Minecraft\Worlds\MyWorld"
 ```
 
@@ -118,35 +186,18 @@ python analyze_world.py "C:\Minecraft\Worlds\MyWorld"
 
 Defined in `location_rules.py`.
 
-Supports:
-- Circles
-- Rectangles
-- Per-dimension logic
-
 Example:
 
 ```python
 ("Gesh's Base", ("circle", ((8800, 2200), 300), 'orange')): "keep"
 ```
 
-Options:
-- `"keep"` → always preserved
-- `"prune"` → always removed
-- `"process"` → evaluated by scan
-
 ---
 
 ## 🧠 How It Works
 
-### 1. Location-Based Filtering
-- Keeps important areas
-- Applies distance thresholds
-
-### 2. Chunk Scanning
-- If only natural blocks → pruned
-- If player blocks exist → kept
-
-Natural blocks defined in `block_definitions.py`.
+1. Location filtering protects key areas  
+2. Chunk scanning removes natural-only chunks  
 
 ---
 
@@ -161,63 +212,26 @@ scan_unpruned_chunks.txt
 
 ## 🔍 Chunk Analyzer
 
-Inspect chunks:
-
-```bash
+```
 python chunk_block_and_entity_analyzer.py scan_prune_chunks.txt <world_path>
 ```
-
-Shows:
-- Block counts
-- Entity counts
-- Highlights non-natural content
 
 ---
 
 ## ⚠️ Safety
 
-- Always works on a copy:
-  `<world_path>_pruned`
-- Original world is untouched
-- Still recommended: backup your world
+- Works on a copy: `<world_path>_pruned`
+- Original world untouched
+- Backup recommended
 
 ---
 
-## 💡 Typical Workflow
+## 💡 Workflow
 
-1. Run pruning:
-   ```bash
-   python analyze_world.py world --farthest
-   ```
-
-2. Inspect results:
-   ```bash
-   python chunk_block_and_entity_analyzer.py scan_unpruned_chunks.txt world
-   ```
-
-3. Adjust rules in:
-   - `location_rules.py`
-   - `block_definitions.py`
-
-4. Re-run
-
----
-
-## 🔧 Customization
-
-- Add more natural blocks
-- Define protected bases
-- Adjust prune/keep thresholds
-- Add entity rules
-
----
-
-## 🧭 Use Cases
-
-- Reduce world size
-- Clean exploration areas
-- Optimize server performance
-- Archive large worlds
+1. Run prune  
+2. Inspect results  
+3. Adjust rules  
+4. Re-run  
 
 ---
 
@@ -229,4 +243,4 @@ Built by **Gesh**
 
 ## 📜 License
 
-MIT (or your choice)
+MIT
