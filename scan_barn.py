@@ -112,8 +112,11 @@ def get_nbt_root(block_entity: Any) -> Optional[Dict]:
     """
     Unwrap a block entity to its NBT compound dict.
     Handles amulet BlockEntity → NamedTag → TAG_Compound chain.
+    Bedrock stores actual block entity data inside a 'utags' sub-compound,
+    so we unwrap that automatically.
     """
     # BlockEntity.nbt is a NamedTag; unwrap via .tag (v2) or .value (v1)
+    root = None
     for be_attr in ("nbt", "named_tag", "_nbt"):
         if hasattr(block_entity, be_attr):
             try:
@@ -125,16 +128,27 @@ def get_nbt_root(block_entity: Any) -> Optional[Dict]:
                             if compound is not named_tag:
                                 d = nbt_dict(compound)
                                 if d is not None:
-                                    return d
+                                    root = d
+                                    break
                         except Exception:
                             pass
-                # Fallback: treat named_tag itself as the compound
-                d = nbt_dict(named_tag)
-                if d is not None:
-                    return d
+                if root is None:
+                    root = nbt_dict(named_tag)
             except Exception:
                 pass
-    return nbt_dict(block_entity)
+        if root is not None:
+            break
+
+    if root is None:
+        root = nbt_dict(block_entity)
+
+    # Bedrock wraps actual block entity fields (Items, etc.) under 'utags'
+    if root is not None and "utags" in root:
+        inner = nbt_dict(root.get("utags"))
+        if inner is not None:
+            return inner
+
+    return root
 
 
 def dump_nbt_structure(v: Any, depth: int = 0, max_depth: int = 4) -> str:
@@ -255,13 +269,18 @@ def find_paired_chest(
     world_x: int,
     world_y: int,
     world_z: int,
+    known_coords: set,
 ) -> Optional[Any]:
     """
     Locate the adjacent half of a double chest by checking all four horizontal neighbours.
+    Skips any neighbour whose coordinate is in known_coords — those are separate mapped
+    chest slots, not the paired half of this one.
     Returns the block entity of the paired half, or None if not found.
     """
     for dx, dz in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
         nx, nz = world_x + dx, world_z + dz
+        if (nx, world_y, nz) in known_coords:
+            continue
         ncx, ncz = nx // 16, nz // 16
         try:
             chunk = primary_chunk if (ncx == cx and ncz == cz) else level.get_chunk(ncx, ncz, dimension=DIMENSION)
@@ -299,6 +318,7 @@ def scan_barn(
         raise RuntimeError("amulet-core is not installed.")
 
     entries = read_coords(coords_path)
+    known_coords = {(e["x"], e["y"], e["z"]) for e in entries}
     level = amulet.load_level(world_path)
     results: Dict[str, List[Tuple[str, int, bool]]] = {}
     total = len(entries)
@@ -326,6 +346,11 @@ def scan_barn(
                                 print(f"    .{be_attr}: {dump_nbt_structure(raw)}")
                                 if hasattr(raw, "tag"):
                                     print(f"    .{be_attr}.tag: {dump_nbt_structure(raw.tag)}")
+                                    inner = nbt_dict(raw.tag)
+                                    if inner and "utags" in inner:
+                                        utags = nbt_dict(inner.get("utags"))
+                                        if utags:
+                                            print(f"    .nbt.tag['utags'] keys: {list(utags.keys())}")
                                 break
                     print()
 
@@ -336,12 +361,20 @@ def scan_barn(
                         items.extend(extract_items(root))
                         if debug and i == 1:
                             print(f"  DEBUG root keys: {list(root.keys())}")
-                            print(f"  DEBUG items found: {items[:5]}")
+                            items_raw = root.get("Items")
+                            items_list = nbt_list(items_raw) if items_raw is not None else []
+                            print(f"  DEBUG Items tag type: {type(items_raw).__name__}, slot count: {len(items_list) if items_list else 0}")
+                            if items_list:
+                                print(f"  DEBUG first slot raw: {items_list[0]}")
+                                first = nbt_dict(items_list[0])
+                                if first:
+                                    print(f"  DEBUG first slot keys: {list(first.keys())}")
+                            print(f"  DEBUG items extracted: {items[:5]}")
                 else:
                     not_found += 1
                     print(f"\n  WARNING: no block entity at {wx},{wy},{wz} ({chest_id})", flush=True)
 
-                paired = find_paired_chest(level, chunk, cx, cz, wx, wy, wz)
+                paired = find_paired_chest(level, chunk, cx, cz, wx, wy, wz, known_coords)
                 if paired is not None:
                     root2 = get_nbt_root(paired)
                     if root2 is not None:
